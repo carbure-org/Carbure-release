@@ -121,7 +121,8 @@ Chaque exécution se termine par `reports/release-report-<date>.md`, en anglais,
 À la fin d'une exécution, même en échec ou interrompue (Ctrl+C), tout ce qu'elle a créé est
 supprimé : les conteneurs et volumes des tests, `.work/` (clones et journaux) et les images
 qu'elle a construites (`carbure-release/server:test`, `carbure-release/push:test`). Seuls
-les rapports restent. Les images téléchargées (MariaDB, Redis, Playwright, Python) sont
+les rapports restent, avec les traces et captures des tests du portail en échec ou
+instables (`release-report-<date>-portal/`). Les images téléchargées (MariaDB, Redis, Playwright, Python) sont
 gardées en cache, comme le cache de build de Docker. `--keep` garde tout pour déboguer ;
 `./run.sh --clean` le supprime ensuite. Avec `--local`, les builds des apps écrivent dans
 leurs propres clones (`app/build/`, `build/`, ignorés par Git), comme un build depuis

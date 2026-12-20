@@ -119,7 +119,8 @@ of the run (the last 10 are kept, `REPORTS_KEPT`):
 At the end of a run, failed or interrupted (Ctrl+C) included, everything it created is
 removed: the containers and volumes of the tests, `.work/` (clones and logs) and the images
 it built (`carbure-release/server:test`, `carbure-release/push:test`). Only the reports
-stay. The pulled images (MariaDB, Redis, Playwright, Python) are kept as a cache, and so is
+stay, with the traces and screenshots of the failed or flaky portal tests
+(`release-report-<date>-portal/`). The pulled images (MariaDB, Redis, Playwright, Python) are kept as a cache, and so is
 the Docker build cache. `--keep` keeps everything for debugging; `./run.sh --clean` then
 removes it. With `--local`, the builds of the apps write in their own checkouts
 (`app/build/`, `build/`, ignored by Git), as a build from Android Studio or Xcode does.

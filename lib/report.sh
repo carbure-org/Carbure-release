@@ -27,8 +27,10 @@ suite_detail() {
             [[ "$line" -gt 0 ]] && printf '%s APK built; ' "$line"
             clean_log "$log" | grep -m1 -E '^Server compatibility tests: ' | sed 's/^Server compatibility tests: /compatibility tests: /' ;;
         ios)
-            # XCTest ("Executed 13 tests, with 0 failures") or Swift Testing ("Test run with 13 tests passed")
-            clean_log "$log" | grep -Eo 'Executed [0-9]+ tests?, with [0-9]+ failures?|Test run with [0-9]+ tests?( in [0-9]+ suites?)? passed' | tail -n 1 ;;
+            # xcodebuild -quiet prints no total: one line per test, "Test case 'Suite/test()' passed on '…'"
+            clean_log "$log" | awk '
+                /^Test case .* (passed|failed) on / { tests++; if ($0 ~ / failed on /) failures++ }
+                END { if (tests) printf "compatibility tests: %d run, %d failed\n", tests, failures }' ;;
         scamprint)
             clean_log "$log" | grep -m1 -Eo '[0-9]+ entries read by the server' ;;
         push)
@@ -45,8 +47,7 @@ tests_ran() {
     detail=$(suite_detail "$1" 2>/dev/null || true)
     case "$1" in
         portal) [[ "$detail" =~ [1-9][0-9]*\ passed ]] ;;
-        android) [[ "$detail" =~ compatibility\ tests:\ [1-9][0-9]*\ run ]] ;;
-        ios) [[ "$detail" =~ (Executed|with)\ [1-9][0-9]*\ test ]] ;;
+        android|ios) [[ "$detail" =~ compatibility\ tests:\ [1-9][0-9]*\ run ]] ;;
         *) return 0 ;;
     esac
 }

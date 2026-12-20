@@ -89,12 +89,18 @@ export REFS
 # What a run creates on this machine, besides its report: the stacks and their volumes,
 # .work/ (clones, logs) and the images it built. The pulled images stay (a cache).
 cleanup() {
-    local file
+    local file data project
     for file in "$ROOT"/stack/*.yml; do
         CARBURE_SERVER_DIR=. PLAYWRIGHT_VERSION=0 REPORT=. PUSH_DATA=. \
             docker compose -f "$file" down --volumes --remove-orphans >/dev/null 2>&1 || true
     done
     docker image rm "$SERVER_TEST_IMAGE" "$PUSH_TEST_IMAGE" >/dev/null 2>&1 || true
+    # Xcode builds the clone of the iOS app outside of it, in its DerivedData
+    for data in "$HOME"/Library/Developer/Xcode/DerivedData/*/; do
+        [[ -f "$data/info.plist" ]] || continue
+        project=$(plutil -extract WorkspacePath raw "$data/info.plist" 2>/dev/null) || continue
+        [[ "$project" != "$WORK"/* ]] || rm -rf "$data"
+    done
     rm -rf "$WORK"
 }
 
@@ -176,9 +182,16 @@ done
 mkdir -p "$ROOT/reports"
 FILE="$ROOT/reports/release-report-$STAMP.md"
 write_report > "$FILE"
+# Evidence of the failed and flaky portal tests (traces, screenshots: Playwright keeps them
+# only for those), next to the report: npx playwright show-trace <trace.zip>
+if [[ -n "$(find "$REPORT/portal/results" -mindepth 1 ! -name .last-run.json 2>/dev/null | head -n 1)" ]]; then
+    mv "$REPORT/portal/results" "${FILE%.md}-portal"
+    echo >> "$FILE"
+    echo "Traces of the failed or flaky portal tests: \`$(basename "${FILE%.md}")-portal/\` (\`npx playwright show-trace <trace.zip>\`)" >> "$FILE"
+fi
 # shellcheck disable=SC2012 # names are dates, without spaces
 ls -1 "$ROOT"/reports/release-report-*.md 2>/dev/null | sort -r | tail -n +"$((${REPORTS_KEPT:-10} + 1))" \
-    | while read -r old; do rm -f "$old"; done
+    | while read -r old; do rm -rf "$old" "${old%.md}-portal"; done
 
 echo
 sed -n '1,/^## Components/p' "$FILE" | sed '$d'
