@@ -157,6 +157,17 @@ en lecture sur tous les dépôts, Contents en écriture sur Carbure et Carbure-a
 Actions en écriture sur carbure_ynh ; un tag posé avec le `GITHUB_TOKEN` par défaut ne lance
 aucun workflow), et un environnement `release` avec des relecteurs obligatoires.
 
+## Feuille de route
+
+Vers un pipeline de release industriel, une issue par étape :
+
+1. [Tests de mise à jour](https://github.com/carbure-org/Carbure-release/issues/2) : version précédente installée, mise à jour vers la nouvelle, données vérifiées (migrations SQL, YunoHost).
+2. [Candidat figé](https://github.com/carbure-org/Carbure-release/issues/3) : un commit tagué `rc` testé, puis exactement ses artefacts publiés.
+3. [Chaîne d'approvisionnement](https://github.com/carbure-org/Carbure-release/issues/4) : SBOM, signature et provenance de l'image, de l'APK et du relais ; Trivy et scan de secrets sur tous les composants.
+4. [Déploiement progressif et retour arrière](https://github.com/carbure-org/Carbure-release/issues/5) : canal bêta (TestFlight, test interne Play, Docker `beta`), promotion, rollback documenté.
+5. [Tests non fonctionnels](https://github.com/carbure-org/Carbure-release/issues/6) : performance de base, apps contre l'ancien serveur et inversement.
+6. [iOS en CI](https://github.com/carbure-org/Carbure-release/issues/7) : la suite iOS ne tourne aujourd'hui que sur un Mac.
+
 ## Développement
 
 ```

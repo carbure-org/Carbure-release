@@ -154,6 +154,17 @@ Contents read on every repository, Contents write on Carbure and Carbure-app-and
 Actions write on carbure_ynh; a tag made by the default `GITHUB_TOKEN` starts no workflow),
 and an environment `release` with required reviewers.
 
+## Roadmap
+
+Toward an industrial release pipeline, one issue per step:
+
+1. [Upgrade tests](https://github.com/carbure-org/Carbure-release/issues/2): previous release installed, upgraded to the new one, data checked (SQL migrations, YunoHost).
+2. [Frozen release candidate](https://github.com/carbure-org/Carbure-release/issues/3): a tagged `rc` commit tested, then exactly its artifacts published.
+3. [Supply chain](https://github.com/carbure-org/Carbure-release/issues/4): SBOM, signatures and provenance of the image, the APK and the relay; Trivy and secret scan on every component.
+4. [Progressive rollout and rollback](https://github.com/carbure-org/Carbure-release/issues/5): beta channel (TestFlight, Play internal testing, Docker `beta`), promotion, documented rollback.
+5. [Non-functional tests](https://github.com/carbure-org/Carbure-release/issues/6): baseline performance, apps against the previous server and the other way round.
+6. [iOS in CI](https://github.com/carbure-org/Carbure-release/issues/7): the iOS suite runs only on a Mac today.
+
 ## Development
 
 ```
