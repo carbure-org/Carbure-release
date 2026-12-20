@@ -194,7 +194,7 @@ lib/common.sh     clones (GitHub, branche, tag, commit, local), images construit
 lib/report.sh     rapport de release et verdict
 suites/<nom>.sh   une suite : compilation, puis tests de bout en bout
 stack/*.yml       piles Docker Compose des suites
-.github/workflows e2e.yml (pull requests, à la demande), release.yml, lint.yml
+.github/workflows e2e.yml (à la demande, release), release.yml, lint.yml (pull requests)
 ```
 
 Une nouvelle suite est un `suites/<nom>.sh` (code 0 : réussie, 2 : ignorée sur cette

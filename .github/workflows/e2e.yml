@@ -1,13 +1,13 @@
 name: End-to-end tests
 
 # Every suite of run.sh (except iOS: no macOS runner, run it on a Mac) on the main branch
-# of every repository, on pull requests and by hand (no nightly run); also called by
-# release.yml before a release.
+# of every repository, by hand and called by release.yml before a release: the only place
+# where the end-to-end tests run (the CI of the repositories runs the unit tests only; the
+# pull requests of this repository run lint.yml).
 # The commits are resolved first, so that every job tests the same ones (and a release
 # tags the commit that was tested).
 # Secret CARBURE_RELEASE_TOKEN: reads the private repositories (Carbure-push, the apps).
 on:
-  pull_request:
   workflow_dispatch:
     inputs:
       refs:
@@ -33,7 +33,7 @@ permissions:
 
 concurrency:
   group: e2e-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 jobs:
   resolve:
