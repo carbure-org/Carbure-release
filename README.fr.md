@@ -137,7 +137,7 @@ repos.conf        dépôts et refs par défaut
 lib/common.sh     clones (local, branche, tag, commit), images du serveur
 suites/<nom>.sh   une suite : compilation, puis tests de bout en bout
 stack/*.yml       piles Docker Compose des suites
-.github/workflows e2e.yml (chaque nuit, pull requests), release.yml, lint.yml
+.github/workflows e2e.yml (pull requests, à la demande), release.yml, lint.yml
 ```
 
 Une nouvelle suite est un `suites/<nom>.sh` (code 0 : réussie, 2 : ignorée sur cette

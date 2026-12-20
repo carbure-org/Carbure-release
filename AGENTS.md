@@ -27,7 +27,7 @@ of Carbure, `e2e/README.md` of the apps).
 | `lib/common.sh` | Checkouts (local, branch, tag, commit), image of the server |
 | `suites/<name>.sh` | One suite (`image`, `portal`, `android`, `ios`, `scamprint`, `push`, `docs`): build, then end-to-end tests. Exit 0 passed, 2 skipped, other failed |
 | `stack/*.yml` | Docker Compose stacks of the suites (`portal.yml`, `push.yml`) |
-| `.github/workflows/` | `e2e.yml` (nightly, PRs, called by the release), `release.yml`, `lint.yml`, `pr-title.yml` |
+| `.github/workflows/` | `e2e.yml` (PRs, by hand, called by the release; no nightly run), `release.yml`, `lint.yml`, `pr-title.yml` |
 
 ## Commands
 

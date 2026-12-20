@@ -135,7 +135,7 @@ repos.conf        repositories and default refs
 lib/common.sh     checkouts (local, branch, tag, commit), images of the server
 suites/<name>.sh  one suite: build, then end-to-end tests
 stack/*.yml       Docker Compose stacks of the suites
-.github/workflows e2e.yml (nightly, pull requests), release.yml, lint.yml
+.github/workflows e2e.yml (pull requests, by hand), release.yml, lint.yml
 ```
 
 A new suite is a `suites/<name>.sh` (exit 0: passed, 2: skipped on this machine, other:

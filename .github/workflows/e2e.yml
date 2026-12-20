@@ -1,13 +1,12 @@
 name: End-to-end tests
 
 # Every suite of run.sh (except iOS: no macOS runner, run it on a Mac) on the main branch
-# of every repository, each night and by hand; also called by release.yml before a release.
+# of every repository, on pull requests and by hand (no nightly run); also called by
+# release.yml before a release.
 # The commits are resolved first, so that every job tests the same ones (and a release
 # tags the commit that was tested).
 # Secret CARBURE_RELEASE_TOKEN: reads the private repositories (Carbure-push, the apps).
 on:
-  schedule:
-    - cron: '17 3 * * *'
   pull_request:
   workflow_dispatch:
     inputs:
