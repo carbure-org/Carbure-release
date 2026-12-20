@@ -65,7 +65,7 @@ without an image, no app test when the portal fails (`--keep-going` runs them an
 | `portal` | [Carbure](https://github.com/carbure-org/Carbure) | — (the image of `image`) | The portal tests (`tests/e2e`, Playwright) in Docker |
 | `android` | Carbure-app-android (private) | `assembleDebug` (play and foss) | `e2e/run.sh` of the app: compatibility with the server |
 | `android-release` | Carbure-app-android, Carbure at its latest release | Docker image `carbure-release/server:release` from the tag (`SERVER_RELEASE=vX.Y.Z`: another one) | `e2e/run.sh` of the app against the server the users run |
-| `ios` | Carbure-app-ios (private) | Xcode (macOS only) | `e2e/run.sh` of the app, in the simulator |
+| `ios` | Carbure-app-ios (private) | Xcode (macOS only) | `e2e/run.sh` of the app, in the simulator: compatibility with the server and UI tests |
 | `scamprint` | [Carbure-scamprint](https://github.com/carbure-org/Carbure-scamprint) | — | `bsl-fr.yaml` is read by the YAML reader of the server |
 | `push` | Carbure-push (private) | Docker image `carbure-release/push:test` | The relay starts with MariaDB and Redis, `/v1/health` answers, its database is read |
 | `docs` | [Carbure-docs](https://github.com/carbure-org/Carbure-docs) | `mkdocs build --strict` | Every page and link builds |
