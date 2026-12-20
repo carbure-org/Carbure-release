@@ -52,6 +52,8 @@ A run is a pipeline, always in this order:
    alone);
 2. **`portal`**: the portal end-to-end tests run on that image;
 3. **`android`**, **`ios`**: the end-to-end tests of the apps run against that same server;
+   **`android-release`**: the Android tests run again against the latest release of the
+   server (its highest tag `vX.Y.Z`, the version the users run), built from that tag;
 4. then the other components: `scamprint`, `push`, `docs`.
 
 A step that fails stops the steps that need it, reported *not run*: no portal or app test
@@ -62,6 +64,7 @@ without an image, no app test when the portal fails (`--keep-going` runs them an
 | `image` | [Carbure](https://github.com/carbure-org/Carbure) | Docker image `carbure-release/server:test` (`docker/Dockerfile`) | — |
 | `portal` | [Carbure](https://github.com/carbure-org/Carbure) | — (the image of `image`) | The portal tests (`tests/e2e`, Playwright) in Docker |
 | `android` | Carbure-app-android (private) | `assembleDebug` (play and foss) | `e2e/run.sh` of the app: compatibility with the server |
+| `android-release` | Carbure-app-android, Carbure at its latest release | Docker image `carbure-release/server:release` from the tag (`SERVER_RELEASE=vX.Y.Z`: another one) | `e2e/run.sh` of the app against the server the users run |
 | `ios` | Carbure-app-ios (private) | Xcode (macOS only) | `e2e/run.sh` of the app, in the simulator |
 | `scamprint` | [Carbure-scamprint](https://github.com/carbure-org/Carbure-scamprint) | — | `bsl-fr.yaml` is read by the YAML reader of the server |
 | `push` | Carbure-push (private) | Docker image `carbure-release/push:test` | The relay starts with MariaDB and Redis, `/v1/health` answers, its database is read |
@@ -114,6 +117,7 @@ reports/2026-12-20_14-50-38/
 ├── portal/results/          screenshots, traces and error context of failed and flaky tests
 ├── portal/api.log, db.log   logs of the server and of its database during the tests
 ├── android/tests-html/      test report of the Android app, tests-junit/ its JUnit results
+├── android-release/         the same, against the latest release of the server
 ├── ios/*.xcresult           result bundle of the iOS app (open in Xcode)
 └── push/stack.log           logs of the relay, its database and Redis
 ```
@@ -136,7 +140,7 @@ reports/2026-12-20_14-50-38/
 At the end of a run, failed or interrupted (Ctrl+C) included, everything else it created
 is removed: the containers and volumes of the tests, `.work/` (clones), the Xcode build of
 the iOS clone and the images it built (`carbure-release/server:test`,
-`carbure-release/push:test`). The pulled images (MariaDB, Redis, Playwright, Python) are
+`carbure-release/server:release`, `carbure-release/push:test`). The pulled images (MariaDB, Redis, Playwright, Python) are
 kept as a cache, and so is the Docker build cache. `--keep` keeps everything for
 debugging; `./run.sh --clean` then removes it. With `--local`, the builds of the apps write
 in their own checkouts (`app/build/`, `build/`, ignored by Git), as a build from Android
@@ -189,6 +193,7 @@ Toward an industrial release pipeline, one issue per step:
 run.sh            entry point: options, the suites as a pipeline, summary
 repos.conf        repositories and default refs
 lib/common.sh     checkouts (GitHub, branch, tag, commit, local), images built by the run
+lib/android.sh    build environment and server compatibility tests of the Android app
 lib/report.sh     release report and verdict
 suites/<name>.sh  one suite: build, then end-to-end tests
 stack/*.yml       Docker Compose stacks of the suites

@@ -25,8 +25,9 @@ of Carbure, `e2e/README.md` of the apps).
 | `run.sh` | Entry point: options, the suites as a pipeline (image, portal, apps, then the others; a failed step stops the steps that need it), report folder `reports/<date>_<time>/` (release-report.md, logs, evidence), cleanup in a trap |
 | `repos.conf` | Repositories tested and their default refs |
 | `lib/common.sh` | Checkouts (GitHub by default, branch, tag, commit, `--local`), images built by the run |
+| `lib/android.sh` | JDK and SDK of the Android app, its server compatibility tests (suites `android`, `android-release`) |
 | `lib/report.sh` | Release report (English) and verdict: READY, READY WITH GAPS, NOT READY |
-| `suites/<name>.sh` | One suite (`image`, `portal`, `android`, `ios`, `scamprint`, `push`, `docs`): build, then end-to-end tests. Exit 0 passed, 2 skipped, other failed |
+| `suites/<name>.sh` | One suite (`image`, `portal`, `android`, `android-release`, `ios`, `scamprint`, `push`, `docs`): build, then end-to-end tests. Exit 0 passed, 2 skipped, other failed |
 | `stack/*.yml` | Docker Compose stacks of the suites (`portal.yml`, `push.yml`) |
 | `.github/workflows/` | `e2e.yml` (by hand, called by the release; not on PRs, no nightly run), `release.yml`, `lint.yml`, `pr-title.yml` |
 
@@ -59,7 +60,8 @@ shellcheck -x run.sh lib/*.sh suites/*.sh
   it (e.g. `e2e/run.sh` of the apps). Only the tests **between** components live here.
 - **No duplicated image**: the suites build the images of the components from their own
   Dockerfiles (the server's `docker/Dockerfile`, the relay's), under temporary tags
-  `carbure-release/server:test` and `carbure-release/push:test` removed at the end, and use
+  `carbure-release/server:test`, `carbure-release/server:release` (latest release of the
+  server) and `carbure-release/push:test` removed at the end, and use
   the MariaDB of the server's `docker-compose.yml`; never an image of their own, and never
   the `carbure:dev` of the developer's stack.
 - A run is a pipeline: the image of the server is always built first from the commit under

@@ -8,7 +8,7 @@
 #
 #   ./run.sh                          every suite, on the main branch of every repository
 #   ./run.sh --only portal,android    some suites, always in the pipeline order
-#                                     (image portal android ios scamprint push docs)
+#                                     (image portal android android-release ios scamprint push docs)
 #   ./run.sh --ref Carbure=v1.14.0    a branch, tag or commit of a repository (repeatable)
 #   ./run.sh --local                  the local checkouts next to Carbure-release, as they
 #                                     are (current branch, uncommitted changes)
@@ -28,7 +28,8 @@
 #
 # Environment: WORKSPACE (folder of the local checkouts, the parent of Carbure-release),
 #              CARBURE_IMAGE (another image of the server, e.g. ltoinel/carbure:latest),
-#              CARBURE_DB_IMAGE, CARBURE_TESTS_TOKEN (token for the private repositories).
+#              CARBURE_DB_IMAGE, CARBURE_TESTS_TOKEN (token for the private repositories),
+#              SERVER_RELEASE (release of the server of android-release, default the latest).
 
 set -euo pipefail
 
@@ -42,13 +43,14 @@ source "$ROOT/lib/common.sh"
 source "$ROOT/lib/report.sh"
 
 # The pipeline, in order: the image, the portal, the apps, then the other components
-ALL_SUITES=(image portal android ios scamprint push docs)
+ALL_SUITES=(image portal android android-release ios scamprint push docs)
 # Bash 3.2 of macOS: no associative arrays
 description() {
     case "$1" in
         image) echo "Carbure server: build of the Docker image (docker/Dockerfile)" ;;
         portal) echo "Portal: end-to-end tests (Playwright) on that image" ;;
         android) echo "Android app: debug build, server compatibility tests" ;;
+        android-release) echo "Android app: server compatibility tests against the latest release of the server" ;;
         ios) echo "iOS app (macOS only): build, server compatibility tests in the simulator" ;;
         scamprint) echo "ScamPrint referential: read by the YAML reader of the server" ;;
         push) echo "Carbure Push relay: Docker image, starts with MariaDB and Redis" ;;
@@ -66,7 +68,7 @@ needs() {
 }
 
 usage() {
-    sed -n '3,28p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '3,32p' "$0" | sed 's/^# \{0,1\}//'
     exit "${1:-0}"
 }
 
@@ -82,7 +84,7 @@ while [[ $# -gt 0 ]]; do
         --keep) KEEP=1; shift ;;
         --keep-going) KEEP_GOING=1; shift ;;
         --clean) CLEAN=1; shift ;;
-        --list) for s in "${ALL_SUITES[@]}"; do printf '%-10s %s\n' "$s" "$(description "$s")"; done; exit 0 ;;
+        --list) for s in "${ALL_SUITES[@]}"; do printf '%-16s %s\n' "$s" "$(description "$s")"; done; exit 0 ;;
         -h|--help) usage ;;
         *) warn "Unknown option: $1"; usage 1 ;;
     esac
@@ -97,7 +99,7 @@ cleanup() {
         CARBURE_SERVER_DIR=. PLAYWRIGHT_VERSION=0 REPORT=. PUSH_DATA=. \
             docker compose -f "$file" down --volumes --remove-orphans >/dev/null 2>&1 || true
     done
-    docker image rm "$SERVER_TEST_IMAGE" "$PUSH_TEST_IMAGE" >/dev/null 2>&1 || true
+    docker image rm "$SERVER_TEST_IMAGE" "$RELEASE_TEST_IMAGE" "$PUSH_TEST_IMAGE" >/dev/null 2>&1 || true
     # Xcode builds the clone of the iOS app outside of it, in its DerivedData
     for data in "$HOME"/Library/Developer/Xcode/DerivedData/*/; do
         [[ -f "$data/info.plist" ]] || continue
@@ -110,7 +112,7 @@ cleanup() {
 if [[ "$CLEAN" -eq 1 ]]; then
     require_docker
     cleanup
-    log "Removed: the stacks and their volumes, .work/, the images $SERVER_TEST_IMAGE and $PUSH_TEST_IMAGE"
+    log "Removed: the stacks and their volumes, .work/, the images $SERVER_TEST_IMAGE, $RELEASE_TEST_IMAGE and $PUSH_TEST_IMAGE"
     exit 0
 fi
 

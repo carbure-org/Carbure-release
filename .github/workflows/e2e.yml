@@ -85,9 +85,10 @@ jobs:
         include:
           # The pipeline in one job, in this order: build of the image of the server, portal
           # end-to-end tests on it, then the Android app against it (not run when the
-          # portal fails), and ScamPrint, read by that image
+          # portal fails) and against the latest release of the server, and ScamPrint, read
+          # by that image
           - name: Image, portal and apps
-            suites: image,portal,android,scamprint
+            suites: image,portal,android,android-release,scamprint
           - name: Carbure Push
             suites: push
           - name: Documentation

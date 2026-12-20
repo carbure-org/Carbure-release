@@ -9,6 +9,8 @@
 # Images built by a run, removed at its end: never the carbure:dev of the development stack
 export SERVER_TEST_IMAGE=carbure-release/server:test
 export PUSH_TEST_IMAGE=carbure-release/push:test
+# The server at its latest release (suite android-release)
+export RELEASE_TEST_IMAGE=carbure-release/server:release
 
 log() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33mWarning:\033[0m %s\n' "$*" >&2; }
@@ -54,10 +56,12 @@ repo_url() {
 # - with --ref (a branch, a tag or a commit): that ref from GitHub, or from the local
 #   checkout when GitHub does not have it (an unpushed branch or tag);
 # - with --local: the local checkout next to Carbure-release, as it is (current branch,
-#   uncommitted changes), when there is one.
+#   uncommitted changes), when there is one;
+# - with a second argument (a ref): that ref, whatever --ref and --local say (the latest
+#   release of the server, next to its main branch), recorded as "<name> (<ref>)".
 repo_dir() {
-    local name=$1 ref local_dir target commit
-    ref=$(repo_ref "$name")
+    local name=$1 ref=${2:-} label=$1 local_dir target commit
+    if [[ -n "$ref" ]]; then label="$name ($ref)"; else ref=$(repo_ref "$name"); fi
     local_dir="$WORKSPACE/$name"
     if [[ -z "$ref" && "${LOCAL:-0}" -eq 1 && -d "$local_dir/.git" ]]; then
         record_repo "$name" "local checkout ($(git -C "$local_dir" branch --show-current 2>/dev/null || echo detached))" "$local_dir"
@@ -77,20 +81,30 @@ repo_dir() {
     # The token (CI) is given to this fetch only, never written in the clone
     if git -C "$target" fetch --quiet --depth 1 "$(repo_url "$name")" "$ref" >&2; then
         git -C "$target" checkout --quiet --detach FETCH_HEAD >&2
-        record_repo "$name" "GitHub $ref" "$target"
+        record_repo "$label" "GitHub $ref" "$target"
     elif [[ -d "$local_dir/.git" ]] \
         && commit=$(git -C "$local_dir" rev-parse --verify --quiet "$ref^{commit}"); then
         printf 'Not on GitHub: checking out %s at %s from %s\n' "$name" "$ref" "$local_dir" >&2
         rm -rf "$target"
         git clone --quiet --shared --no-checkout "$local_dir" "$target" >&2
         git -C "$target" checkout --quiet --detach "$commit" >&2
-        record_repo "$name" "local $ref (not on GitHub)" "$target"
+        record_repo "$label" "local $ref (not on GitHub)" "$target"
     else
         fail "Cannot fetch $name at $ref"
     fi
     git -C "$target" remote add origin "https://github.com/$(repo_field "$name" 2).git" 2>/dev/null \
         || git -C "$target" remote set-url origin "https://github.com/$(repo_field "$name" 2).git"
     printf '%s\n' "$target"
+}
+
+# Latest release of a repository: its highest tag vX.Y.Z (no pre-release), from GitHub, or
+# from the local checkout when GitHub cannot be reached
+latest_release() {
+    local name=$1 tags
+    tags=$(git ls-remote --tags --refs "$(repo_url "$name")" 'v*' 2>/dev/null | sed 's#.*refs/tags/##') \
+        || tags=$(git -C "$WORKSPACE/$name" tag --list 'v*' 2>/dev/null) || true
+    printf '%s\n' "$tags" | sed -n 's/^v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$/\1/p' \
+        | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1 | sed 's/^./v&/'
 }
 
 # One line of $REPORT/components.tsv: repository, source, commit, version
@@ -108,12 +122,13 @@ describe() {
 }
 
 # Image of the Carbure server (its docker/Dockerfile, the one of production and of its
-# development stack), tagged carbure-release/server:test, built when missing or with --build.
+# development stack), tagged carbure-release/server:test (or the tag given as second argument),
+# built when missing or with --build.
 # CARBURE_IMAGE gives another image (a published one, e.g. ltoinel/carbure:latest).
 server_image() {
-    local server=$1
-    export CARBURE_IMAGE="${CARBURE_IMAGE:-$SERVER_TEST_IMAGE}"
-    if [[ "$CARBURE_IMAGE" == "$SERVER_TEST_IMAGE" ]] && { [[ "${BUILD:-0}" -eq 1 ]] || ! docker image inspect "$CARBURE_IMAGE" >/dev/null 2>&1; }; then
+    local server=$1 built=${2:-$SERVER_TEST_IMAGE}
+    export CARBURE_IMAGE="${CARBURE_IMAGE:-$built}"
+    if [[ "$CARBURE_IMAGE" == "$built" ]] && { [[ "${BUILD:-0}" -eq 1 ]] || ! docker image inspect "$CARBURE_IMAGE" >/dev/null 2>&1; }; then
         log "Building the image of the server ($CARBURE_IMAGE, docker/Dockerfile: a few minutes the first time)"
         docker build --quiet -f "$server/docker/Dockerfile" -t "$CARBURE_IMAGE" "$server" >/dev/null
     fi

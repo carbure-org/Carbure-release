@@ -22,7 +22,7 @@ suite_detail() {
             line=$(clean_log "$log" | grep -E '^ *[0-9]+ (passed|failed|flaky|skipped|did not run|interrupted)' \
                 | sed -E 's/^ *//; s/ \(.*\)$//' | paste -sd ',' - | sed 's/,/, /g')
             echo "${line:+Playwright: $line}" ;;
-        android)
+        android|android-release)
             line=$(clean_log "$log" | grep -c '^APK built: ' || true)
             [[ "$line" -gt 0 ]] && printf '%s APK built; ' "$line"
             clean_log "$log" | grep -m1 -E '^Server compatibility tests: ' | sed 's/^Server compatibility tests: /compatibility tests: /' ;;
@@ -56,7 +56,7 @@ tests_ran() {
     detail=$(suite_detail "$1" 2>/dev/null || true)
     case "$1" in
         portal) [[ "$detail" =~ [1-9][0-9]*\ passed ]] ;;
-        android|ios) [[ "$detail" =~ compatibility\ tests:\ [1-9][0-9]*\ run ]] ;;
+        android|android-release|ios) [[ "$detail" =~ compatibility\ tests:\ [1-9][0-9]*\ run ]] ;;
         *) return 0 ;;
     esac
 }
@@ -138,6 +138,8 @@ portal/api.log|log of the server during the portal tests
 portal/db.log|log of the database during the portal tests
 android/tests-html/index.html|Gradle report of the server compatibility tests of the Android app
 android/tests-junit/|JUnit results of the Android app
+android-release/tests-html/index.html|Gradle report of the tests of the Android app against the latest release of the server
+android-release/tests-junit/|JUnit results of the Android app against the latest release of the server
 ios/ServerCompatibility.xcresult|result bundle of the iOS app (open in Xcode)
 push/stack.log|logs of the relay, its database and Redis
 components.tsv|repositories and commits tested

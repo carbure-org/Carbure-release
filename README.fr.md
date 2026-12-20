@@ -52,6 +52,8 @@ Une exécution est un pipeline, toujours dans cet ordre :
    développement n'est pas touché) ;
 2. **`portal`** : les tests de bout en bout du portail tournent sur cette image ;
 3. **`android`**, **`ios`** : les tests de bout en bout des apps tournent contre ce même serveur ;
+   **`android-release`** : les tests Android tournent aussi contre la dernière release du
+   serveur (son tag `vX.Y.Z` le plus haut, la version des utilisateurs), construite depuis ce tag ;
 4. puis les autres composants : `scamprint`, `push`, `docs`.
 
 Une étape qui échoue arrête les étapes qui en dépendent, notées *not run* : aucun test du
@@ -63,6 +65,7 @@ les lance quand même).
 | `image` | [Carbure](https://github.com/carbure-org/Carbure) | Image Docker `carbure-release/server:test` (`docker/Dockerfile`) | — |
 | `portal` | [Carbure](https://github.com/carbure-org/Carbure) | — (l'image de `image`) | Les tests du portail (`tests/e2e`, Playwright) dans Docker |
 | `android` | Carbure-app-android (privé) | `assembleDebug` (play et foss) | `e2e/run.sh` de l'app : compatibilité avec le serveur |
+| `android-release` | Carbure-app-android, Carbure à sa dernière release | Image Docker `carbure-release/server:release` depuis le tag (`SERVER_RELEASE=vX.Y.Z` : une autre) | `e2e/run.sh` de l'app contre le serveur des utilisateurs |
 | `ios` | Carbure-app-ios (privé) | Xcode (macOS seulement) | `e2e/run.sh` de l'app, dans le simulateur |
 | `scamprint` | [Carbure-scamprint](https://github.com/carbure-org/Carbure-scamprint) | — | `bsl-fr.yaml` est lu par le lecteur YAML du serveur |
 | `push` | Carbure-push (privé) | Image Docker `carbure-release/push:test` | Le relais démarre avec MariaDB et Redis, `/v1/health` répond, sa base est lue |
@@ -115,6 +118,7 @@ reports/2026-12-20_14-50-38/
 ├── portal/results/          captures, traces et contexte d'erreur des tests en échec ou instables
 ├── portal/api.log, db.log   journaux du serveur et de sa base pendant les tests
 ├── android/tests-html/      rapport de tests de l'app Android, tests-junit/ ses résultats JUnit
+├── android-release/         la même chose, contre la dernière release du serveur
 ├── ios/*.xcresult           résultats de l'app iOS (à ouvrir dans Xcode)
 └── push/stack.log           journaux du relais, de sa base et de Redis
 ```
@@ -138,7 +142,8 @@ reports/2026-12-20_14-50-38/
 À la fin d'une exécution, même en échec ou interrompue (Ctrl+C), tout le reste de ce
 qu'elle a créé est supprimé : les conteneurs et volumes des tests, `.work/` (clones), le
 build Xcode du clone iOS et les images qu'elle a construites
-(`carbure-release/server:test`, `carbure-release/push:test`). Les images téléchargées
+(`carbure-release/server:test`, `carbure-release/server:release`,
+`carbure-release/push:test`). Les images téléchargées
 (MariaDB, Redis, Playwright, Python) sont gardées en cache, comme le cache de build de
 Docker. `--keep` garde tout pour déboguer ; `./run.sh --clean` le supprime ensuite. Avec
 `--local`, les builds des apps écrivent dans leurs propres clones (`app/build/`, `build/`,
@@ -191,6 +196,7 @@ Vers un pipeline de release industriel, une issue par étape :
 run.sh            point d'entrée : options, les suites en pipeline, résumé
 repos.conf        dépôts et refs par défaut
 lib/common.sh     clones (GitHub, branche, tag, commit, local), images construites par le run
+lib/android.sh    environnement de build et tests de compatibilité serveur de l'app Android
 lib/report.sh     rapport de release et verdict
 suites/<nom>.sh   une suite : compilation, puis tests de bout en bout
 stack/*.yml       piles Docker Compose des suites
