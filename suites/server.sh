@@ -23,7 +23,7 @@ COMPOSE=(docker compose -f "$ROOT/stack/portal.yml")
 # networks…)
 [[ -n "${PORTAL_COMPOSE_OVERRIDE:-}" ]] && COMPOSE+=(-f "$PORTAL_COMPOSE_OVERRIDE")
 mkdir -p "$REPORT/portal"
-# shellcheck disable=SC2317 # called by the trap
+# shellcheck disable=SC2317,SC2329 # called by the trap
 cleanup() { [[ "$KEEP" -eq 1 ]] || "${COMPOSE[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 

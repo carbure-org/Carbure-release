@@ -24,7 +24,7 @@ rm -rf "$PUSH_DATA" && mkdir -p "$PUSH_DATA"
 sed -e 's#^pow_difficulty=.*#pow_difficulty=8#' "$PUSH/conf/relay.sample.ini" > "$PUSH_DATA/relay.ini"
 
 COMPOSE=(docker compose -f "$ROOT/stack/push.yml")
-# shellcheck disable=SC2317 # called by the trap
+# shellcheck disable=SC2317,SC2329 # called by the trap
 cleanup() { [[ "$KEEP" -eq 1 ]] || "${COMPOSE[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 "${COMPOSE[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true
