@@ -18,4 +18,5 @@ fi
 # Forced build: BUILD=1 in this suite only
 BUILD=1 server_image "$SERVER"
 docker image inspect --format 'Image {{.Id}} built {{.Created}}' "$CARBURE_IMAGE"
+docker image history --no-trunc --format '{{.Size}}\t{{.CreatedBy}}' "$CARBURE_IMAGE" > "$REPORT/logs/image-layers.txt" 2>/dev/null || true
 log "Images: $CARBURE_IMAGE, $CARBURE_DB_IMAGE"

@@ -22,7 +22,7 @@ of Carbure, `e2e/README.md` of the apps).
 
 | Path | Content |
 |---|---|
-| `run.sh` | Entry point: options, the suites as a pipeline (image, portal, apps, then the others; a failed step stops the steps that need it), release report `reports/release-report-<date>.md`, cleanup in a trap |
+| `run.sh` | Entry point: options, the suites as a pipeline (image, portal, apps, then the others; a failed step stops the steps that need it), report folder `reports/<date>_<time>/` (release-report.md, logs, evidence), cleanup in a trap |
 | `repos.conf` | Repositories tested and their default refs |
 | `lib/common.sh` | Checkouts (GitHub by default, branch, tag, commit, `--local`), images built by the run |
 | `lib/report.sh` | Release report (English) and verdict: READY, READY WITH GAPS, NOT READY |
@@ -61,9 +61,11 @@ shellcheck -x run.sh lib/*.sh suites/*.sh
   test (suite `image`), then the portal end-to-end tests, then the apps. Every suite of a
   run tests the **same** server; the release tags the **commit that was tested**
   (resolved once in `e2e.yml`), never a branch head read later.
-- **A run leaves only its report**: everything it creates (stacks, volumes, `.work/`,
-  images built) is removed in the `cleanup` trap, also on failure and Ctrl+C. A new suite
-  writes only under `$REPORT` or `.work/`, never in a checkout of the user.
+- **A run leaves only its report folder** (`reports/<date>_<time>/`: report, logs, evidence):
+  everything else it creates (stacks, volumes, `.work/`, images built) is removed in the
+  `cleanup` trap, also on failure and Ctrl+C. A suite copies its evidence (logs of its
+  containers, test reports, screenshots) to `$REPORT/<suite>/` before its stack or clone is
+  removed, and writes nothing in a checkout of the user.
 - The verdict is READY only when every suite passed on GitHub commits; a test suite that
   ran no test is failed (`tests_ran` in `lib/report.sh`).
 - Nothing is published without the approval of the `release` environment. A token is never

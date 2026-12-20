@@ -26,8 +26,13 @@ rm -rf "$PUSH_DATA" && mkdir -p "$PUSH_DATA"
 sed -e 's#^pow_difficulty=.*#pow_difficulty=8#' "$PUSH/conf/relay.sample.ini" > "$PUSH_DATA/relay.ini"
 
 COMPOSE=(docker compose -f "$ROOT/stack/push.yml")
+mkdir -p "$REPORT/push"
+# Evidence: the logs of the relay, taken before the stack is removed
 # shellcheck disable=SC2317,SC2329 # called by the trap
-cleanup() { [[ "$KEEP" -eq 1 ]] || "${COMPOSE[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true; }
+cleanup() {
+    "${COMPOSE[@]}" logs --no-color --timestamps > "$REPORT/push/stack.log" 2>&1 || true
+    [[ "$KEEP" -eq 1 ]] || "${COMPOSE[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true
+}
 trap cleanup EXIT
 "${COMPOSE[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true
 "${COMPOSE[@]}" up --detach --quiet-pull --wait db redis

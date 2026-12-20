@@ -102,8 +102,24 @@ serveur (la première fois avec woob : quelques minutes, ensuite le cache Docker
 
 ### Rapport de release
 
-Chaque exécution se termine par `reports/release-report-<date>.md`, en anglais, aussi affiché
-à la fin (les 10 derniers sont gardés, `REPORTS_KEPT`) :
+Chaque exécution, même en échec ou interrompue (Ctrl+C), laisse un dossier
+`reports/<date>_<heure>/` (`reports/latest/` pointe vers le dernier ; les 10 derniers sont
+gardés, `REPORTS_KEPT`), avec ce qu'il faut pour comprendre ce qui s'est passé :
+
+```
+reports/2026-12-20_14-50-38/
+├── release-report.md        le rapport, en anglais, aussi affiché à la fin
+├── components.tsv           dépôts et commits testés
+├── logs/<suite>.log         journal complet de chaque suite
+├── portal/html/             rapport Playwright (npx playwright show-report portal/html)
+├── portal/results/          captures, traces et contexte d'erreur des tests en échec ou instables
+├── portal/api.log, db.log   journaux du serveur et de sa base pendant les tests
+├── android/tests-html/      rapport de tests de l'app Android, tests-junit/ ses résultats JUnit
+├── ios/*.xcresult           résultats de l'app iOS (à ouvrir dans Xcode)
+└── push/stack.log           journaux du relais, de sa base et de Redis
+```
+
+`release-report.md` donne :
 
 - **Verdict** : ✅ **READY** (toutes les suites passent sur les commits de `main`, rien
   d'omis), ⚠️ **READY WITH GAPS** (rien n'échoue, mais l'exécution n'a pas tout couvert :
@@ -111,28 +127,28 @@ Chaque exécution se termine par `reports/release-report-<date>.md`, en anglais,
   `CARBURE_IMAGE`) ou ❌ **NOT READY** (une suite a échoué ou n'a pas pu tourner). Code de
   sortie 1 seulement si pas prêt.
 - **Suites** : ce que chacune vérifie, son résultat et ses compteurs (tests Playwright, APK
-  construits, tests de compatibilité des apps, pages de la doc…). Une suite de tests où
-  aucun test n'a tourné est en échec.
+  construits, tests de compatibilité des apps, pages de la doc…), avec le nom des tests du
+  portail en échec ou instables. Une suite de tests où aucun test n'a tourné est en échec.
+- **Evidence** : les liens vers les fichiers ci-dessus.
 - **Composants** : dépôt, source (ref GitHub ou clone local), commit et version.
 - **Échecs** : les dernières lignes du journal de chaque suite en échec.
 
 ### Nettoyage
 
-À la fin d'une exécution, même en échec ou interrompue (Ctrl+C), tout ce qu'elle a créé est
-supprimé : les conteneurs et volumes des tests, `.work/` (clones et journaux) et les images
-qu'elle a construites (`carbure-release/server:test`, `carbure-release/push:test`). Seuls
-les rapports restent, avec les traces et captures des tests du portail en échec ou
-instables (`release-report-<date>-portal/`). Les images téléchargées (MariaDB, Redis, Playwright, Python) sont
-gardées en cache, comme le cache de build de Docker. `--keep` garde tout pour déboguer ;
-`./run.sh --clean` le supprime ensuite. Avec `--local`, les builds des apps écrivent dans
-leurs propres clones (`app/build/`, `build/`, ignorés par Git), comme un build depuis
-Android Studio ou Xcode.
+À la fin d'une exécution, même en échec ou interrompue (Ctrl+C), tout le reste de ce
+qu'elle a créé est supprimé : les conteneurs et volumes des tests, `.work/` (clones), le
+build Xcode du clone iOS et les images qu'elle a construites
+(`carbure-release/server:test`, `carbure-release/push:test`). Les images téléchargées
+(MariaDB, Redis, Playwright, Python) sont gardées en cache, comme le cache de build de
+Docker. `--keep` garde tout pour déboguer ; `./run.sh --clean` le supprime ensuite. Avec
+`--local`, les builds des apps écrivent dans leurs propres clones (`app/build/`, `build/`,
+ignorés par Git), comme un build depuis Android Studio ou Xcode.
 
 | Variable | Usage |
 |---|---|
 | `PORTAL_ARGS` | Arguments de `playwright test`, par exemple `specs/auth.spec.js` ou `--shard=1/4` |
 | `CARBURE_IMAGE` | Une autre image du serveur (par exemple `ltoinel/carbure:latest`, celle publiée) : la suite `image` est alors ignorée |
-| `REPORTS_KEPT` | Nombre de rapports de release gardés dans `reports/` (10) |
+| `REPORTS_KEPT` | Nombre de dossiers de rapport gardés dans `reports/` (10) |
 | `WORKSPACE` | Dossier des clones locaux pour `--local` (par défaut : le parent de ce dépôt) |
 | `CARBURE_TESTS_TOKEN` | Jeton pour cloner les dépôts privés (CI) |
 | `DOCKER_RUN_ARGS`, `PORTAL_COMPOSE_OVERRIDE` | Options supplémentaires des conteneurs (un proxy et son certificat) |

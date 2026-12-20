@@ -2,8 +2,8 @@
 # Shared functions of run.sh and the suites (sourced, not run).
 #
 # Set by run.sh before a suite runs: ROOT (this repository), WORKSPACE (the folder of the
-# checkouts), WORK (.work/, removed at the end of a run), REPORT (the working folder of the
-# run: logs, in .work/), BUILD (1: rebuild the images), KEEP (1: leave the stacks, the
+# checkouts), WORK (.work/, removed at the end of a run), REPORT (the report folder of the
+# run, kept: a suite puts its evidence in $REPORT/<suite>/), BUILD (1: rebuild the images), KEEP (1: leave the stacks, the
 # images and .work/), LOCAL (1: test the local checkouts as they are).
 
 # Images built by a run, removed at its end: never the carbure:dev of the development stack
@@ -49,7 +49,7 @@ repo_url() {
 }
 
 # Folder of a repository, printed on stdout (logs on stderr), recorded in
-# $REPORT/repos.tsv for the report:
+# $REPORT/components.tsv for the report:
 # - by default, a checkout from GitHub of its default ref (repos.conf), in .work/repos/;
 # - with --ref (a branch, a tag or a commit): that ref from GitHub, or from the local
 #   checkout when GitHub does not have it (an unpushed branch or tag);
@@ -93,13 +93,13 @@ repo_dir() {
     printf '%s\n' "$target"
 }
 
-# One line of $REPORT/repos.tsv: repository, source, commit, version
+# One line of $REPORT/components.tsv: repository, source, commit, version
 record_repo() {
     [[ -n "${REPORT:-}" ]] || return 0
     local sha
     sha=$(git -C "$3" rev-parse HEAD 2>/dev/null || echo unknown)
-    grep -q "^$1	" "$REPORT/repos.tsv" 2>/dev/null && return 0
-    printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$sha" "$(describe "$3")" >> "$REPORT/repos.tsv"
+    grep -q "^$1	" "$REPORT/components.tsv" 2>/dev/null && return 0
+    printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$sha" "$(describe "$3")" >> "$REPORT/components.tsv"
 }
 
 # Version of a checkout, for the logs and the summary

@@ -43,4 +43,8 @@ if [[ -d "$results" ]]; then
     done
     echo "Server compatibility tests: $tests run, $failures failed"
 fi
+# Evidence, before the clone is removed: the test report (HTML) and the JUnit results
+mkdir -p "$REPORT/android"
+cp -R "$ANDROID/app/build/reports/tests/testPlayDebugUnitTest" "$REPORT/android/tests-html" 2>/dev/null || true
+cp -R "$results" "$REPORT/android/tests-junit" 2>/dev/null || true
 exit $STATUS

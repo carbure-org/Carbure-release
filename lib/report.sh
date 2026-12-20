@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # The release report of a run (sourced by run.sh): write_report prints it in Markdown, in
-# English, from SUITES, STATUS, DURATION, the logs in $REPORT and $REPORT/repos.tsv, and
+# English, from SUITES, STATUS, DURATION, the logs in $REPORT/logs and $REPORT/components.tsv, and
 # sets VERDICT: READY, READY WITH GAPS (a suite skipped or not asked), or NOT READY (a
 # suite failed or was not run).
 # shellcheck disable=SC2153 # STATUS, DURATION, SUITES: arrays of run.sh
@@ -12,7 +12,7 @@ clean_log() {
 
 # What a suite verified, in a few words, read from its log
 suite_detail() {
-    local suite=$1 log="$REPORT/$1.log" line
+    local suite=$1 log="$REPORT/logs/$1.log" line
     [[ -f "$log" ]] || return 0
     case "$suite" in
         image)
@@ -38,6 +38,15 @@ suite_detail() {
         docs)
             clean_log "$log" | grep -m1 -Eo '[0-9]+ pages built' ;;
     esac
+}
+
+# Names of the portal tests of a kind (failed, flaky) in the summary of Playwright: the
+# lines "  [chromium] › specs/…" under "  N failed" / "  N flaky"
+portal_tests() {
+    clean_log "$REPORT/logs/portal.log" | awk -v kind="$1" '
+        /^ *[0-9]+ (passed|failed|flaky|skipped|did not run|interrupted)/ { on = ($2 == kind); next }
+        on && /^ *\[/ { sub(/^ */, ""); sub(/ (─)+ *$/, ""); print; next }
+        on && !/^ *$/ { on = 0 }'
 }
 
 # Whether the tests of a suite ran (false when none did: an empty Playwright run, no
@@ -99,15 +108,49 @@ write_report() {
         detail=$(suite_detail "$suite" 2>/dev/null || true)
         echo "| \`$suite\` | $(description "$suite") | $icon | $(cell "${detail:-—}") | ${DURATION[$i]} s |"
     done
+    local kind names
+    for kind in failed flaky; do
+        names=$(portal_tests "$kind" 2>/dev/null || true)
+        [[ -n "$names" ]] || continue
+        echo
+        if [[ $kind == flaky ]]; then
+            echo "**Flaky portal tests** (failed, then passed on retry: to fix, not a blocker):"
+        else
+            echo "**Failed portal tests:**"
+        fi
+        echo
+        # shellcheck disable=SC2016 # backquotes of Markdown
+        printf '%s\n' "$names" | sed 's/^/- `/; s/$/`/'
+    done
+    echo
+    echo "## Evidence"
+    echo
+    echo "In this folder, to understand what happened:"
+    echo
+    local path label
+    while IFS='|' read -r path label; do
+        [[ -e "$REPORT/$path" ]] && echo "- [\`$path\`]($path): $label"
+    done <<'EVIDENCE'
+logs/|full log of each suite
+portal/html/index.html|Playwright report: every test, screenshots and traces of the failed and flaky ones (npx playwright show-report portal/html)
+portal/results/|screenshots, traces (npx playwright show-trace <trace.zip>) and error context of the failed and flaky tests
+portal/api.log|log of the server during the portal tests
+portal/db.log|log of the database during the portal tests
+android/tests-html/index.html|Gradle report of the server compatibility tests of the Android app
+android/tests-junit/|JUnit results of the Android app
+ios/ServerCompatibility.xcresult|result bundle of the iOS app (open in Xcode)
+push/stack.log|logs of the relay, its database and Redis
+components.tsv|repositories and commits tested
+EVIDENCE
     echo
     echo "## Components"
     echo
     echo "| Repository | Source | Commit | Version |"
     echo "|---|---|---|---|"
-    if [[ -s "$REPORT/repos.tsv" ]]; then
+    if [[ -s "$REPORT/components.tsv" ]]; then
         while IFS=$'\t' read -r name source sha version; do
             echo "| $name | $source | \`$sha\` | $version |"
-        done < "$REPORT/repos.tsv"
+        done < "$REPORT/components.tsv"
     fi
     echo
     echo "## Run"
@@ -143,7 +186,7 @@ write_report() {
             echo "Last lines of its log:"
             echo
             echo '```text'
-            clean_log "$REPORT/${SUITES[$i]}.log" | tail -n 40
+            clean_log "$REPORT/logs/${SUITES[$i]}.log" | tail -n 40
             echo '```'
         done
     fi

@@ -101,35 +101,52 @@ server (the first time with woob: a few minutes, then the Docker cache).
 
 ### Release report
 
-Every run ends with `reports/release-report-<date>.md`, in English, also printed at the end
-of the run (the last 10 are kept, `REPORTS_KEPT`):
+Every run, failed or interrupted (Ctrl+C) included, leaves a folder
+`reports/<date>_<time>/` (`reports/latest/` points to the last one; the last 10 are kept,
+`REPORTS_KEPT`), with what is needed to understand what happened:
+
+```
+reports/2026-12-20_14-50-38/
+├── release-report.md        the report, in English, also printed at the end of the run
+├── components.tsv           repositories and commits tested
+├── logs/<suite>.log         full log of each suite
+├── portal/html/             Playwright report (npx playwright show-report portal/html)
+├── portal/results/          screenshots, traces and error context of failed and flaky tests
+├── portal/api.log, db.log   logs of the server and of its database during the tests
+├── android/tests-html/      test report of the Android app, tests-junit/ its JUnit results
+├── ios/*.xcresult           result bundle of the iOS app (open in Xcode)
+└── push/stack.log           logs of the relay, its database and Redis
+```
+
+`release-report.md` gives:
 
 - **Verdict**: ✅ **READY** (every suite passed on the `main` commits, nothing left out),
   ⚠️ **READY WITH GAPS** (nothing failed, but the run did not cover everything: a suite
   skipped such as iOS off macOS, `--only`, `--local`, `PORTAL_ARGS`, `CARBURE_IMAGE`), or
   ❌ **NOT READY** (a suite failed or could not run). Exit code 1 only when not ready.
 - **Suites**: what each one verifies, its result and its counts (Playwright tests, APKs
-  built, compatibility tests of the apps, pages of the docs…). A test suite that ran no
-  test is failed.
+  built, compatibility tests of the apps, pages of the docs…), with the names of the failed
+  and flaky portal tests. A test suite that ran no test is failed.
+- **Evidence**: links to the files above.
 - **Components**: repository, source (GitHub ref or local checkout), commit and version.
 - **Failures**: the last lines of the log of each failed suite.
 
 ### Cleanup
 
-At the end of a run, failed or interrupted (Ctrl+C) included, everything it created is
-removed: the containers and volumes of the tests, `.work/` (clones and logs) and the images
-it built (`carbure-release/server:test`, `carbure-release/push:test`). Only the reports
-stay, with the traces and screenshots of the failed or flaky portal tests
-(`release-report-<date>-portal/`). The pulled images (MariaDB, Redis, Playwright, Python) are kept as a cache, and so is
-the Docker build cache. `--keep` keeps everything for debugging; `./run.sh --clean` then
-removes it. With `--local`, the builds of the apps write in their own checkouts
-(`app/build/`, `build/`, ignored by Git), as a build from Android Studio or Xcode does.
+At the end of a run, failed or interrupted (Ctrl+C) included, everything else it created
+is removed: the containers and volumes of the tests, `.work/` (clones), the Xcode build of
+the iOS clone and the images it built (`carbure-release/server:test`,
+`carbure-release/push:test`). The pulled images (MariaDB, Redis, Playwright, Python) are
+kept as a cache, and so is the Docker build cache. `--keep` keeps everything for
+debugging; `./run.sh --clean` then removes it. With `--local`, the builds of the apps write
+in their own checkouts (`app/build/`, `build/`, ignored by Git), as a build from Android
+Studio or Xcode does.
 
 | Variable | Use |
 |---|---|
 | `PORTAL_ARGS` | Arguments of `playwright test`, e.g. `specs/auth.spec.js` or `--shard=1/4` |
 | `CARBURE_IMAGE` | Another image of the server (e.g. `ltoinel/carbure:latest`, the published one): the `image` suite is then skipped |
-| `REPORTS_KEPT` | Number of release reports kept in `reports/` (10) |
+| `REPORTS_KEPT` | Number of report folders kept in `reports/` (10) |
 | `WORKSPACE` | Folder of the local checkouts for `--local` (default: the parent of this repository) |
 | `CARBURE_TESTS_TOKEN` | Token to clone the private repositories (CI) |
 | `DOCKER_RUN_ARGS`, `PORTAL_COMPOSE_OVERRIDE` | Extra options of the containers (a proxy and its certificate) |

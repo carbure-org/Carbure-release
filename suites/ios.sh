@@ -21,4 +21,9 @@ log "Server: $(describe "$SERVER")"
 server_image "$SERVER"
 STATUS=0
 "$IOS/e2e/run.sh" --server-dir "$SERVER" || STATUS=$?
+# Evidence, before the clone is removed: the result bundle (open it in Xcode)
+if [[ -d "$IOS/build/ServerCompatibility.xcresult" ]]; then
+    mkdir -p "$REPORT/ios"
+    cp -R "$IOS/build/ServerCompatibility.xcresult" "$REPORT/ios/"
+fi
 exit $STATUS

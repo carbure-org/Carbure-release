@@ -17,11 +17,14 @@
 #   ./run.sh --clean                  remove what an interrupted or --keep run left
 #   ./run.sh --list                   list the suites
 #
-# Result: reports/release-report-<date>.md (English): the commits tested, each suite with
-# what it verified, and the verdict (ready for release or not). Exit code 0 when ready.
+# Result: reports/<date>_<time>/ (reports/latest/): release-report.md (English: the commits
+# tested, each suite with what it verified, the verdict: ready for release or not), the
+# logs of the suites (logs/) and their evidence: Playwright report with the screenshots
+# and traces of the failed tests, server logs, test reports of the apps, xcresult of iOS.
+# Exit code 0 when ready (or ready with gaps).
 # Cleanup at the end (also after Ctrl+C), unless --keep: the containers and volumes of
 # the tests, the clones and logs (.work/), the images built by the run; the last
-# REPORTS_KEPT (10) reports are kept. Pulled images (MariaDB, Playwright…) stay as a cache.
+# REPORTS_KEPT (10) report folders are kept. Pulled images (MariaDB, Playwright…) stay as a cache.
 #
 # Environment: WORKSPACE (folder of the local checkouts, the parent of Carbure-release),
 #              CARBURE_IMAGE (another image of the server, e.g. ltoinel/carbure:latest),
@@ -122,15 +125,18 @@ for suite in "${ALL_SUITES[@]}"; do
 done
 require_docker
 
-# Working folder of the run (logs, clones): in .work/, removed at the end
-STAMP=$(date +%Y%m%d-%H%M%S)
+# Report folder of the run, kept: reports/<date>_<time>/ (release-report.md, logs/ and the
+# evidence of each suite). The clones and the other files of the run go in .work/, removed
 STARTED=$(date '+%Y-%m-%d %H:%M:%S %Z')
-REPORT="$WORK/run"
+REPORT="$ROOT/reports/$(date +%Y-%m-%d_%H-%M-%S)"
 export REPORT
 rm -rf "$WORK"
-mkdir -p "$REPORT"
+mkdir -p "$REPORT/logs" "$WORK"
+ln -sfn "$(basename "$REPORT")" "$ROOT/reports/latest"
 [[ "$KEEP" -eq 1 ]] || trap cleanup EXIT
-trap 'warn "Interrupted"; exit 130' INT TERM
+# Ctrl+C: the suite running stops, the next ones are not run, the report is still written
+INTERRUPTED=0
+trap 'INTERRUPTED=1; warn "Interrupted: writing the report"' INT TERM
 
 # Result of a suite already run in this run, empty otherwise
 status_of() {
@@ -143,6 +149,11 @@ status_of() {
 STATUS=() DURATION=()
 for i in "${!SUITES[@]}"; do
     suite=${SUITES[$i]}
+    if [[ $INTERRUPTED -eq 1 ]]; then
+        STATUS[i]="not run (interrupted)"
+        DURATION[i]=0
+        continue
+    fi
     blocker=""
     for need in $(needs "$suite"); do
         case "$(status_of "$need")" in
@@ -161,7 +172,7 @@ for i in "${!SUITES[@]}"; do
     # Each suite in its own shell: a failure (set -e) stops that suite only. Exit code 2:
     # skipped (the suite cannot run on this machine)
     bash -o pipefail -c 'source "$ROOT/lib/common.sh"; set -euo pipefail; source "$ROOT/suites/$1.sh"' _ "$suite" \
-        2>&1 | tee "$REPORT/$suite.log"
+        2>&1 | tee "$REPORT/logs/$suite.log"
     code=${PIPESTATUS[0]}
     set -e
     DURATION[i]=$((SECONDS - start))
@@ -170,7 +181,9 @@ for i in "${!SUITES[@]}"; do
         warn "Suite $suite: no test ran"
         code=1
     fi
+    [[ $INTERRUPTED -eq 1 ]] && code=130
     case $code in
+        130) STATUS[i]="failed (interrupted)" ;;
         0) STATUS[i]=passed ;;
         2) STATUS[i]=skipped ;;
         *) STATUS[i]=failed ;;
@@ -178,23 +191,17 @@ for i in "${!SUITES[@]}"; do
     log "Suite $suite: ${STATUS[$i]} (${DURATION[$i]} s)"
 done
 
-# The release report, the only file a run leaves (with the previous ones)
-mkdir -p "$ROOT/reports"
-FILE="$ROOT/reports/release-report-$STAMP.md"
+# The release report, with the evidence of the suites in the same folder: the only thing a
+# run leaves, with the previous REPORTS_KEPT (10) runs
+FILE="$REPORT/release-report.md"
 write_report > "$FILE"
-# Evidence of the failed and flaky portal tests (traces, screenshots: Playwright keeps them
-# only for those), next to the report: npx playwright show-trace <trace.zip>
-if [[ -n "$(find "$REPORT/portal/results" -mindepth 1 ! -name .last-run.json 2>/dev/null | head -n 1)" ]]; then
-    mv "$REPORT/portal/results" "${FILE%.md}-portal"
-    echo >> "$FILE"
-    echo "Traces of the failed or flaky portal tests: \`$(basename "${FILE%.md}")-portal/\` (\`npx playwright show-trace <trace.zip>\`)" >> "$FILE"
-fi
 # shellcheck disable=SC2012 # names are dates, without spaces
-ls -1 "$ROOT"/reports/release-report-*.md 2>/dev/null | sort -r | tail -n +"$((${REPORTS_KEPT:-10} + 1))" \
-    | while read -r old; do rm -rf "$old" "${old%.md}-portal"; done
+ls -1d "$ROOT"/reports/20*/ 2>/dev/null | sort -r | tail -n +"$((${REPORTS_KEPT:-10} + 1))" \
+    | while read -r old; do rm -rf "$old"; done
 
 echo
 sed -n '1,/^## Components/p' "$FILE" | sed '$d'
-echo "Report: $FILE"
+echo "Report: $FILE (evidence of the suites in $REPORT/)"
 [[ "$KEEP" -eq 1 ]] && echo "Kept (--keep): the stacks, the images and $WORK; ./run.sh --clean removes them"
+[[ $INTERRUPTED -eq 0 ]] || exit 130
 [[ "$VERDICT" != "NOT READY" ]]
