@@ -1,0 +1,49 @@
+# Carbure Push relay as deployed (its docker/Dockerfile, nginx + PHP-FPM) with MariaDB and
+# Redis, the images of its docker/docker-compose.sample.yml. Run by suites/push.sh.
+name: carbure-release-push
+
+services:
+  relay:
+    image: ${PUSH_IMAGE:-carbure-push:dev}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_NAME: carbure_push
+      DB_USER: carbure_push
+      DB_PASSWORD: test-password
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+    ports:
+      - "127.0.0.1:${PUSH_PORT:-8094}:80"
+    volumes:
+      - ${PUSH_DATA:?Set PUSH_DATA}:/data
+
+  db:
+    image: ${PUSH_DB_IMAGE:-mariadb:11.4}
+    environment:
+      MARIADB_DATABASE: carbure_push
+      MARIADB_USER: carbure_push
+      MARIADB_PASSWORD: test-password
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    tmpfs:
+      - /var/lib/mysql
+
+  redis:
+    image: ${PUSH_REDIS_IMAGE:-redis:8-alpine}
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 30

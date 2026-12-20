@@ -1,0 +1,126 @@
+name: Release
+
+# Release of Carbure, only when every component works together:
+#   1. the end-to-end tests of every component on main (e2e.yml), commits fixed first;
+#   2. approval of a maintainer (environment "release", required reviewers);
+#   3. tag vX.Y.Z on the tested commit of Carbure: its own release.yml then publishes the
+#      Docker image and the GitHub release (nothing is built here);
+#   4. once that release is published, the update of the YunoHost package (autoupdate.yml
+#      of carbure_ynh opens its pull request);
+#   5. optionally, tag v<versionName> on the tested commit of the Android app: its
+#      release.yml builds and attaches the AAB (Google Play) and the APK (F-Droid).
+# The iOS app has no CI: released from a Mac (Xcode), after ./run.sh --only ios.
+#
+# Secret CARBURE_RELEASE_TOKEN: a token of a GitHub App or a fine-grained token with
+# Contents read on every repository of repos.conf, Contents write on Carbure and
+# Carbure-app-android, Actions write on carbure_ynh. The default GITHUB_TOKEN cannot be
+# used: a tag it creates starts no workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version of the server, without "v" (e.g. 1.15.0; 1.15.0-rc.1 for a pre-release)
+        required: true
+      android:
+        description: Also release the Android app (tag v<versionName of app/build.gradle.kts>)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check the version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: New semantic version
+        env:
+          GH_TOKEN: ${{ secrets.CARBURE_RELEASE_TOKEN }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::$VERSION is not a version X.Y.Z (without v)"
+            exit 1
+          fi
+          if gh api "repos/carbure-org/Carbure/git/ref/tags/v$VERSION" >/dev/null 2>&1; then
+            echo "::error::The tag v$VERSION already exists on Carbure"
+            exit 1
+          fi
+          echo "Release v$VERSION of Carbure" >> "$GITHUB_STEP_SUMMARY"
+
+  tests:
+    name: End-to-end tests
+    needs: check
+    uses: ./.github/workflows/e2e.yml
+    secrets:
+      CARBURE_RELEASE_TOKEN: ${{ secrets.CARBURE_RELEASE_TOKEN }}
+
+  publish:
+    name: Publish
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    # Required reviewers of the environment: nothing is published without their approval
+    environment: release
+    env:
+      GH_TOKEN: ${{ secrets.CARBURE_RELEASE_TOKEN }}
+      VERSION: ${{ inputs.version }}
+      COMMITS: ${{ needs.tests.outputs.commits }}
+    steps:
+      - name: Commits tested
+        id: commits
+        run: |
+          for pair in $COMMITS; do
+            case "${pair%%=*}" in
+              Carbure) echo "server=${pair#*=}" >> "$GITHUB_OUTPUT" ;;
+              Carbure-app-android) echo "android=${pair#*=}" >> "$GITHUB_OUTPUT" ;;
+            esac
+          done
+
+      - name: Tag the server
+        env:
+          SHA: ${{ steps.commits.outputs.server }}
+        run: |
+          gh api repos/carbure-org/Carbure/git/refs -f "ref=refs/tags/v$VERSION" -f "sha=$SHA" >/dev/null
+          echo "- Tag v$VERSION on carbure-org/Carbure at $SHA" >> "$GITHUB_STEP_SUMMARY"
+
+      # The release workflow of Carbure starts on the tag: wait for it to succeed
+      - name: Wait for the release of the server
+        run: |
+          run=""
+          for _ in $(seq 1 30); do
+            run=$(gh run list --repo carbure-org/Carbure --workflow release.yml --branch "v$VERSION" \
+              --json databaseId --jq '.[0].databaseId // empty')
+            [[ -n "$run" ]] && break
+            sleep 10
+          done
+          [[ -n "$run" ]] || { echo "::error::The release workflow of Carbure did not start for v$VERSION"; exit 1; }
+          echo "- Release workflow: https://github.com/carbure-org/Carbure/actions/runs/$run" >> "$GITHUB_STEP_SUMMARY"
+          gh run watch "$run" --repo carbure-org/Carbure --exit-status --interval 30 >/dev/null
+
+      - name: Update the YunoHost package
+        if: ${{ !contains(inputs.version, '-') }}
+        run: |
+          gh workflow run autoupdate.yml --repo carbure-org/carbure_ynh
+          echo "- YunoHost package: update started (pull request on carbure-org/carbure_ynh)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Tag the Android app
+        if: inputs.android
+        env:
+          SHA: ${{ steps.commits.outputs.android }}
+        run: |
+          name=$(gh api "repos/carbure-org/Carbure-app-android/contents/app/build.gradle.kts?ref=$SHA" \
+            --jq .content | base64 -d | sed -n 's/^ *versionName = "\(.*\)"$/\1/p')
+          [[ -n "$name" ]] || { echo "::error::No versionName in app/build.gradle.kts"; exit 1; }
+          if gh api "repos/carbure-org/Carbure-app-android/git/ref/tags/v$name" >/dev/null 2>&1; then
+            echo "::error::The tag v$name already exists on the Android app: raise versionName and versionCode first"
+            exit 1
+          fi
+          gh api repos/carbure-org/Carbure-app-android/git/refs -f "ref=refs/tags/v$name" -f "sha=$SHA" >/dev/null
+          echo "- Tag v$name on carbure-org/Carbure-app-android at $SHA (its release workflow builds the AAB and the APK)" >> "$GITHUB_STEP_SUMMARY"

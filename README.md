@@ -1,2 +1,149 @@
-# Carbure-release
-Tests end-to-end de tous les composants Carbure et orchestration des releases du projet
+<p align="center">
+  <img src="https://raw.githubusercontent.com/carbure-org/Carbure/main/portal/icon.png" alt="Carbure" width="96">
+</p>
+
+<h1 align="center">Carbure Release</h1>
+
+<p align="center">
+  <strong>English</strong> · <a href="README.fr.md">Français</a>
+</p>
+
+<p align="center">
+  <strong>Every component of Carbure, tested together before each release.</strong><br>
+  Builds the server, the push relay, the mobile apps and the documentation, runs their end-to-end<br>
+  tests against a real server in Docker, and publishes a release only when everything passes.
+</p>
+
+<p align="center">
+  <strong>🐳 Docker only · 🔗 Server, relay, apps, docs · 🚦 No release while a suite fails</strong>
+</p>
+
+<p align="center">
+  <a href="https://carbure.org/en/"><strong>▶ Discover Carbure</strong></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/carbure-org/Carbure-release/actions/workflows/e2e.yml"><img src="https://github.com/carbure-org/Carbure-release/actions/workflows/e2e.yml/badge.svg?branch=main" alt="End-to-end tests"></a>
+  <a href="https://github.com/carbure-org/Carbure-release/actions/workflows/lint.yml"><img src="https://github.com/carbure-org/Carbure-release/actions/workflows/lint.yml/badge.svg?branch=main" alt="Lint"></a>
+  <a href="https://github.com/carbure-org/Carbure/releases/latest"><img src="https://img.shields.io/github/v/release/carbure-org/Carbure?label=carbure" alt="Latest release of Carbure"></a>
+  <a href="#getting-started"><img src="https://img.shields.io/badge/platform-macOS_%7C_Linux-lightgrey" alt="Platform: macOS, Linux"></a>
+  <a href="#getting-started"><img src="https://img.shields.io/badge/stack-Bash_%7C_Docker_Compose_%7C_Playwright-2496ED?logo=docker&logoColor=white" alt="Stack: Bash, Docker Compose, Playwright"></a>
+  <a href="https://carbure.org/en/developpement/"><img src="https://img.shields.io/badge/docs-carbure.org-EF4860" alt="Docs"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
+</p>
+
+## Features
+
+- 🧪 **One command** runs the end-to-end tests of every component: `./run.sh`.
+- 🐳 **Docker only**: the server, its database, the push relay and Playwright run in containers, nothing to install but Docker (and a JDK / Xcode for the mobile apps).
+- 🔁 **No duplicated tests**: each repository keeps its own end-to-end tests; this one builds the components and runs those tests against the same server.
+- 🏷️ **Any version**: local checkouts as they are, or any branch, tag or commit (`--ref Carbure=v1.14.0`), to check that the apps still work with the last published server.
+- 🚦 **Gated release**: the Release workflow tests the commits of `main`, waits for a maintainer's approval, then tags them; the release workflows of the components publish.
+- 📋 **One report**: a summary per run, with the logs, the Playwright report and the APKs.
+
+## Components
+
+| Suite | Repository | Build | End-to-end tests |
+|---|---|---|---|
+| `server` | [Carbure](https://github.com/carbure-org/Carbure) | Docker image `carbure:dev` (`docker/Dockerfile`) | The portal tests (`tests/e2e`, Playwright) in Docker |
+| `push` | Carbure-push (private) | Docker image `carbure-push:dev` | The relay starts with MariaDB and Redis, `/v1/health` answers, its database is read |
+| `android` | Carbure-app-android (private) | `assembleDebug` (play and foss) | `e2e/run.sh` of the app: compatibility with the server |
+| `ios` | Carbure-app-ios (private) | Xcode (macOS only) | `e2e/run.sh` of the app, in the simulator |
+| `docs` | [Carbure-docs](https://github.com/carbure-org/Carbure-docs) | `mkdocs build --strict` | Every page and link builds |
+| `scamprint` | [Carbure-scamprint](https://github.com/carbure-org/Carbure-scamprint) | — | `bsl-fr.yaml` is read by the YAML reader of the server |
+
+The mobile suites start the server with the app's own script, on the image built by the
+`server` suite: every suite of a run tests the same server.
+
+## Getting started
+
+Clone this repository next to the other Carbure repositories (the local checkouts are
+used as they are; a missing one is cloned from GitHub):
+
+```
+~/Workspace/carbure/
+├── Carbure/
+├── Carbure-app-android/
+├── Carbure-app-ios/
+├── Carbure-push/
+└── Carbure-release/   ← this repository
+```
+
+```bash
+./run.sh                                # every suite
+./run.sh --only server,android          # some suites (--list shows them)
+./run.sh --ref Carbure=v1.14.0          # a branch, tag or commit of a repository (repeatable)
+./run.sh --clone                        # the main branch of every repository, not the local checkouts
+./run.sh --build                        # rebuild the Docker images first
+./run.sh --keep                         # leave the stacks running (portal: http://127.0.0.1:8093/portal/)
+```
+
+Requirements: Docker (Docker Desktop on macOS), and for the mobile suites a JDK with the
+Android SDK (Android Studio) and Xcode. The first run builds the image of the server
+(woob: a few minutes).
+
+The report of a run is in `reports/<date>/` (`reports/latest/`): `summary.md`, the log of
+each suite, the Playwright report (`portal/html`), the APKs and the test reports of the apps.
+
+| Variable | Use |
+|---|---|
+| `PORTAL_ARGS` | Arguments of `playwright test`, e.g. `specs/auth.spec.js` or `--shard=1/4` |
+| `CARBURE_IMAGE` | Another image of the server (e.g. `ltoinel/carbure:latest`, the published one) |
+| `WORKSPACE` | Folder of the checkouts (default: the parent of this repository) |
+| `CARBURE_TESTS_TOKEN` | Token to clone the private repositories (CI) |
+| `DOCKER_RUN_ARGS`, `PORTAL_COMPOSE_OVERRIDE` | Extra options of the containers (a proxy and its certificate) |
+
+## Release
+
+The **Release** workflow (Actions › Release › Run workflow) takes the version of the server
+(`1.15.0`) and, optionally, the Android app:
+
+1. runs every suite on the commits of `main`, resolved once, so that the commit tagged is
+   the one tested;
+2. waits for the approval of a reviewer of the `release` environment;
+3. tags `vX.Y.Z` on the tested commit of Carbure, whose own release workflow publishes the
+   Docker image and the GitHub release, and waits for it to succeed;
+4. starts the update of the YunoHost package (a pull request on carbure_ynh);
+5. if asked, tags `v<versionName>` on the tested commit of the Android app, whose release
+   workflow builds the App Bundle (Google Play) and the APK (F-Droid).
+
+The iOS app has no CI: run `./run.sh --only ios` on a Mac, then release it from Xcode.
+
+Setup of the repository: a secret `CARBURE_RELEASE_TOKEN` (GitHub App or fine-grained token:
+Contents read on every repository, Contents write on Carbure and Carbure-app-android,
+Actions write on carbure_ynh; a tag made by the default `GITHUB_TOKEN` starts no workflow),
+and an environment `release` with required reviewers.
+
+## Development
+
+```
+run.sh            entry point: options, suites one after the other, summary
+repos.conf        repositories and default refs
+lib/common.sh     checkouts (local, branch, tag, commit), images of the server
+suites/<name>.sh  one suite: build, then end-to-end tests
+stack/*.yml       Docker Compose stacks of the suites
+.github/workflows e2e.yml (nightly, pull requests), release.yml, lint.yml
+```
+
+A new suite is a `suites/<name>.sh` (exit 0: passed, 2: skipped on this machine, other:
+failed) declared in `run.sh`. Lint: `shellcheck -x run.sh lib/*.sh suites/*.sh`.
+
+## Support
+
+<p>
+  <a href="https://discord.gg/QsxYw4Rx9D"><img src="https://img.shields.io/badge/Discord-Join%20the%20server-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join the Carbure Discord server"></a>
+  <a href="https://www.youtube.com/@carbure-org"><img src="https://img.shields.io/badge/YouTube-Watch%20the%20videos-FF0000?style=for-the-badge&logo=youtube&logoColor=white" alt="Watch the Carbure videos on YouTube"></a>
+</p>
+
+Questions and help on [Discord](https://discord.gg/QsxYw4Rx9D). A failing suite that is
+not a bug of a component? [Open an issue](https://github.com/carbure-org/Carbure-release/issues).
+
+## Contributing
+
+Contributions are welcome, through a pull request or an issue. A test of a component goes
+in the repository of that component; this repository only builds, starts and connects them.
+See [AGENTS.md](AGENTS.md) for the conventions shared by every Carbure repository.
+
+## License
+
+[MIT](LICENSE) © Carbure.
