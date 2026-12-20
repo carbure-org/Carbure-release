@@ -1,0 +1,86 @@
+# Portal end-to-end tests of the Carbure server (its tests/e2e, Playwright), all in Docker:
+# nothing to install on the machine but Docker (no PHP, Node or browser).
+#
+# - db:    the MariaDB of the server's docker-compose.yml (CARBURE_DB_IMAGE), recreated by
+#          the tests before each test (/api/__e2e/reset)
+# - api:   the server's image (CARBURE_IMAGE, carbure-release/server:test) running its e2e router with
+#          `php -S`, as in its CI and in the mobile e2e, the checkout mounted on /carbure
+# - tests: the Playwright image of the version of the server's package-lock.json, in the
+#          network of api: 127.0.0.1 is shared, so the fake push relay and fake SMTP that
+#          the specs start are reached by the server as in its CI
+#
+# Run by suites/portal.sh, which sets the variables.
+name: carbure-release-portal
+
+services:
+  db:
+    image: ${CARBURE_DB_IMAGE:-mariadb:13}
+    environment:
+      MARIADB_ROOT_PASSWORD: root
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    tmpfs:
+      - /var/lib/mysql
+
+  api:
+    image: ${CARBURE_IMAGE:-carbure-release/server:test}
+    depends_on:
+      db:
+        condition: service_healthy
+    # The e2e router in place of nginx and PHP-FPM; APCu on, as under PHP-FPM
+    entrypoint: ["php", "-d", "apc.enable_cli=1", "-S", "0.0.0.0:8091", "-t", "/carbure", "/carbure/tests/e2e/server/router.php"]
+    working_dir: /carbure
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8091/portal/') === false ? 1 : 0);"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    environment:
+      APP_ENV: e2e
+      E2E_DB_HOST: db
+      E2E_DB_PORT: "3306"
+      E2E_DB_USER: root
+      E2E_DB_PASSWORD: root
+      # Same values as the webServer of the server's playwright.config.js (E2E_PORT 8091)
+      CARBURE_TEST_TMP: /tmp/carbure-e2e
+      CARBURE_PUSH_URL: http://127.0.0.1:8101
+      CARBURE_SCAMPRINT_URL: file:///carbure/tests/fixtures/scamprint/bsl-fr.yaml
+      PHP_CLI_SERVER_WORKERS: "4"
+    volumes:
+      - ${CARBURE_SERVER_DIR:?Set CARBURE_SERVER_DIR}:/carbure
+      # State of the fake woob, shared by the server and the tests
+      - e2e-tmp:/tmp/carbure-e2e
+    ports:
+      # The portal of the tests, for --keep: http://127.0.0.1:8093/portal/
+      - "127.0.0.1:${PORTAL_PORT:-8093}:8091"
+
+  tests:
+    image: mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION:?Set PLAYWRIGHT_VERSION}-noble
+    network_mode: service:api
+    depends_on:
+      api:
+        condition: service_healthy
+    working_dir: /carbure/tests/e2e
+    environment:
+      CI: "1"
+      E2E_PORT: "8091"
+      E2E_BASE_URL: http://127.0.0.1:8091
+      CARBURE_TEST_TMP: /tmp/carbure-e2e
+      PLAYWRIGHT_HTML_OUTPUT_DIR: /reports/portal/html
+      PLAYWRIGHT_HTML_OPEN: never
+      # Extra arguments of playwright test (suites/portal.sh: PORTAL_ARGS)
+      PLAYWRIGHT_ARGS: ${PORTAL_ARGS:-}
+    command: ["bash", "-c", "npm ci --no-audit --no-fund --loglevel=error && npx playwright test --output /reports/portal/results $${PLAYWRIGHT_ARGS:-}"]
+    volumes:
+      - ${CARBURE_SERVER_DIR}:/carbure
+      # Linux packages of the tests, apart from the node_modules of the checkout
+      - node-modules:/carbure/tests/e2e/node_modules
+      - e2e-tmp:/tmp/carbure-e2e
+      - ${REPORT:?Set REPORT}:/reports
+
+volumes:
+  e2e-tmp:
+  node-modules:

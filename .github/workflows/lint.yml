@@ -1,0 +1,28 @@
+name: Lint
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Shell scripts (ShellCheck)
+        run: shellcheck -x run.sh lib/*.sh suites/*.sh
+
+      - name: Compose files
+        run: |
+          for file in stack/*.yml; do
+            CARBURE_SERVER_DIR=. PLAYWRIGHT_VERSION=0 REPORT=. PUSH_DATA=. docker compose -f "$file" config --quiet
+          done

@@ -1,0 +1,129 @@
+name: End-to-end tests
+
+# Every suite of run.sh (except iOS: no macOS runner, run it on a Mac) on the main branch
+# of every repository, on pull requests and by hand (no nightly run); also called by
+# release.yml before a release.
+# The commits are resolved first, so that every job tests the same ones (and a release
+# tags the commit that was tested).
+# Secret CARBURE_RELEASE_TOKEN: reads the private repositories (Carbure-push, the apps).
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      refs:
+        description: Refs to test, e.g. "Carbure=v1.14.0 Carbure-app-android=my-branch" (default main)
+        required: false
+        default: ''
+  workflow_call:
+    inputs:
+      refs:
+        type: string
+        required: false
+        default: ''
+    secrets:
+      CARBURE_RELEASE_TOKEN:
+        required: true
+    outputs:
+      commits:
+        description: The commits tested, "<repository>=<sha>" separated by spaces
+        value: ${{ jobs.resolve.outputs.commits }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  resolve:
+    name: Commits to test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      commits: ${{ steps.resolve.outputs.commits }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: resolve
+        env:
+          REFS: ${{ inputs.refs }}
+          TOKEN: ${{ secrets.CARBURE_RELEASE_TOKEN }}
+        run: |
+          commits=""
+          auth=${TOKEN:+x-access-token:$TOKEN@}
+          while read -r name slug default; do
+            [[ -z "$name" || "$name" == \#* ]] && continue
+            ref=$default
+            for pair in $REFS; do [[ "${pair%%=*}" == "$name" ]] && ref=${pair#*=}; done
+            if [[ "$ref" =~ ^[0-9a-f]{40}$ ]]; then
+              sha=$ref
+            else
+              sha=$(git ls-remote "https://${auth}github.com/$slug.git" \
+                "refs/heads/$ref" "refs/tags/$ref^{}" "refs/tags/$ref" | head -n 1 | cut -f1)
+            fi
+            if [[ -z "$sha" ]]; then
+              [[ -z "$TOKEN" ]] && echo "::error::Secret CARBURE_RELEASE_TOKEN missing: $slug may be private (see README, Release)"
+              echo "::error::No $ref in $slug"
+              exit 1
+            fi
+            echo "$name: $ref = $sha"
+            commits+="$name=$sha "
+          done < repos.conf
+          echo "commits=${commits% }" >> "$GITHUB_OUTPUT"
+
+  suite:
+    name: ${{ matrix.name }}
+    needs: resolve
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The pipeline in one job, in this order: build of the image of the server, portal
+          # end-to-end tests on it, then the Android app against it (not run when the
+          # portal fails), and ScamPrint, read by that image
+          - name: Image, portal and apps
+            suites: image,portal,android,scamprint
+          - name: Carbure Push
+            suites: push
+          - name: Documentation
+            suites: docs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        if: contains(matrix.suites, 'android')
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        if: contains(matrix.suites, 'android')
+
+      - name: Run the suites
+        env:
+          CARBURE_TESTS_TOKEN: ${{ secrets.CARBURE_RELEASE_TOKEN }}
+          COMMITS: ${{ needs.resolve.outputs.commits }}
+          SUITES: ${{ matrix.suites }}
+        run: |
+          args=()
+          for pair in $COMMITS; do args+=(--ref "$pair"); done
+          ./run.sh --only "$SUITES" "${args[@]}"
+
+      # The release report of the job, on the page of the run and as an artifact
+      - name: Release report
+        if: always()
+        run: cat reports/release-report-*.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: release-report-${{ strategy.job-index }}
+          path: reports/release-report-*.md
+          if-no-files-found: ignore
