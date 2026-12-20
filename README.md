@@ -192,7 +192,7 @@ lib/common.sh     checkouts (GitHub, branch, tag, commit, local), images built b
 lib/report.sh     release report and verdict
 suites/<name>.sh  one suite: build, then end-to-end tests
 stack/*.yml       Docker Compose stacks of the suites
-.github/workflows e2e.yml (pull requests, by hand), release.yml, lint.yml
+.github/workflows e2e.yml (by hand, release), release.yml, lint.yml (pull requests)
 ```
 
 A new suite is a `suites/<name>.sh` (exit 0: passed, 2: skipped on this machine, other:

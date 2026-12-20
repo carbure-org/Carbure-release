@@ -28,7 +28,7 @@ of Carbure, `e2e/README.md` of the apps).
 | `lib/report.sh` | Release report (English) and verdict: READY, READY WITH GAPS, NOT READY |
 | `suites/<name>.sh` | One suite (`image`, `portal`, `android`, `ios`, `scamprint`, `push`, `docs`): build, then end-to-end tests. Exit 0 passed, 2 skipped, other failed |
 | `stack/*.yml` | Docker Compose stacks of the suites (`portal.yml`, `push.yml`) |
-| `.github/workflows/` | `e2e.yml` (PRs, by hand, called by the release; no nightly run), `release.yml`, `lint.yml`, `pr-title.yml` |
+| `.github/workflows/` | `e2e.yml` (by hand, called by the release; not on PRs, no nightly run), `release.yml`, `lint.yml`, `pr-title.yml` |
 
 ## Commands
 
@@ -50,6 +50,11 @@ shellcheck -x run.sh lib/*.sh suites/*.sh
 
 ## Rules
 
+- **Tests**: the CI of every carbure-org repository runs only the lint and the unit tests
+  (and builds). End-to-end tests run only in
+  [Carbure-release](https://github.com/carbure-org/Carbure-release), on the complete
+  environment (`./run.sh`: every component together, before a release); a component keeps
+  its end-to-end tests in its repository, but no CI job of its own runs them.
 - **No duplicated test**: a test of a component goes in its repository; a suite here calls
   it (e.g. `e2e/run.sh` of the apps). Only the tests **between** components live here.
 - **No duplicated image**: the suites build the images of the components from their own
