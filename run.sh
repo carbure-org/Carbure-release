@@ -56,7 +56,7 @@ description() {
         portal) echo "Portal: end-to-end tests (Playwright) on that image" ;;
         android) echo "Android app: debug build, server compatibility tests" ;;
         android-release) echo "Android app: server compatibility tests against the latest release of the server" ;;
-        ios) echo "iOS app (macOS only): build, server compatibility tests in the simulator" ;;
+        ios) echo "iOS app (macOS only): build, server compatibility and UI tests in the simulator" ;;
         scamprint) echo "ScamPrint referential: read by the YAML reader of the server" ;;
         push) echo "Carbure Push relay: Docker image, starts with MariaDB and Redis" ;;
         docs) echo "Documentation: strict build of carbure.org" ;;

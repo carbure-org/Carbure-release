@@ -66,7 +66,7 @@ les lance quand même).
 | `portal` | [Carbure](https://github.com/carbure-org/Carbure) | — (l'image de `image`) | Les tests du portail (`tests/e2e`, Playwright) dans Docker |
 | `android` | Carbure-app-android (privé) | `assembleDebug` (play et foss) | `e2e/run.sh` de l'app : compatibilité avec le serveur |
 | `android-release` | Carbure-app-android, Carbure à sa dernière release | Image Docker `carbure-release/server:release` depuis le tag (`SERVER_RELEASE=vX.Y.Z` : une autre) | `e2e/run.sh` de l'app contre le serveur des utilisateurs |
-| `ios` | Carbure-app-ios (privé) | Xcode (macOS seulement) | `e2e/run.sh` de l'app, dans le simulateur |
+| `ios` | Carbure-app-ios (privé) | Xcode (macOS seulement) | `e2e/run.sh` de l'app, dans le simulateur : compatibilité avec le serveur et tests d'interface |
 | `scamprint` | [Carbure-scamprint](https://github.com/carbure-org/Carbure-scamprint) | — | `bsl-fr.yaml` est lu par le lecteur YAML du serveur |
 | `push` | Carbure-push (privé) | Image Docker `carbure-release/push:test` | Le relais démarre avec MariaDB et Redis, `/v1/health` répond, sa base est lue |
 | `docs` | [Carbure-docs](https://github.com/carbure-org/Carbure-docs) | `mkdocs build --strict` | Toutes les pages et tous les liens se construisent |
