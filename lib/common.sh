@@ -89,8 +89,9 @@ describe() {
     git -C "$1" describe --tags --always --dirty 2>/dev/null || echo unknown
 }
 
-# Image of the Carbure server (docker/Dockerfile, carbure:dev as built by its ./start.sh),
-# built when missing or with --build. CARBURE_IMAGE gives another image (a published one).
+# Image of the Carbure server (docker/Dockerfile, carbure:dev as built by its ./start.sh):
+# always built by the image suite (BUILD=1), built here when missing (a suite run alone).
+# CARBURE_IMAGE gives another image (a published one).
 server_image() {
     local server=$1
     export CARBURE_IMAGE="${CARBURE_IMAGE:-carbure:dev}"

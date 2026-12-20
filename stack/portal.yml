@@ -9,7 +9,7 @@
 #          network of api: 127.0.0.1 is shared, so the fake push relay and fake SMTP that
 #          the specs start are reached by the server as in its CI
 #
-# Run by suites/server.sh, which sets the variables.
+# Run by suites/portal.sh, which sets the variables.
 name: carbure-release-portal
 
 services:
@@ -71,7 +71,7 @@ services:
       CARBURE_TEST_TMP: /tmp/carbure-e2e
       PLAYWRIGHT_HTML_OUTPUT_DIR: /reports/portal/html
       PLAYWRIGHT_HTML_OPEN: never
-      # Extra arguments of playwright test (suites/server.sh: PORTAL_ARGS)
+      # Extra arguments of playwright test (suites/portal.sh: PORTAL_ARGS)
       PLAYWRIGHT_ARGS: ${PORTAL_ARGS:-}
     command: ["bash", "-c", "npm ci --no-audit --no-fund --loglevel=error && npx playwright test --output /reports/portal/results $${PLAYWRIGHT_ARGS:-}"]
     volumes:

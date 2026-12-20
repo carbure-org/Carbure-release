@@ -22,10 +22,10 @@ of Carbure, `e2e/README.md` of the apps).
 
 | Path | Content |
 |---|---|
-| `run.sh` | Entry point: options, suites one after the other, summary in `reports/<date>/` |
+| `run.sh` | Entry point: options, the suites as a pipeline (image, portal, apps, then the others; a failed step stops the steps that need it), summary in `reports/<date>/` |
 | `repos.conf` | Repositories tested and their default refs |
 | `lib/common.sh` | Checkouts (local, branch, tag, commit), image of the server |
-| `suites/<name>.sh` | One suite (`server`, `push`, `android`, `ios`, `docs`, `scamprint`): build, then end-to-end tests. Exit 0 passed, 2 skipped, other failed |
+| `suites/<name>.sh` | One suite (`image`, `portal`, `android`, `ios`, `scamprint`, `push`, `docs`): build, then end-to-end tests. Exit 0 passed, 2 skipped, other failed |
 | `stack/*.yml` | Docker Compose stacks of the suites (`portal.yml`, `push.yml`) |
 | `.github/workflows/` | `e2e.yml` (nightly, PRs, called by the release), `release.yml`, `lint.yml`, `pr-title.yml` |
 
@@ -33,9 +33,9 @@ of Carbure, `e2e/README.md` of the apps).
 
 ```bash
 ./run.sh --list                         # the suites
-./run.sh --only server                  # one suite on the local checkouts
+./run.sh --only image,portal            # the image, then the portal, on the local checkouts
 ./run.sh --ref Carbure=v1.14.0          # another ref of a repository
-PORTAL_ARGS=specs/auth.spec.js ./run.sh --only server
+PORTAL_ARGS=specs/auth.spec.js ./run.sh --only portal
 shellcheck -x run.sh lib/*.sh suites/*.sh
 ```
 
@@ -52,7 +52,9 @@ shellcheck -x run.sh lib/*.sh suites/*.sh
 - **No duplicated image**: the suites use the images of the components (`carbure:dev` from
   the server's `docker/Dockerfile`, the MariaDB of its `docker-compose.yml`, the relay's
   `docker/Dockerfile`), never an image of their own.
-- Every suite of a run tests the **same** server; the release tags the **commit that was
+- A run is a pipeline: the image `carbure:dev` is always built locally first (suite
+  `image`), then the portal end-to-end tests, then the apps. Every suite of a run tests the
+  **same** server; the release tags the **commit that was
   tested** (resolved once in `e2e.yml`), never a branch head read later.
 - Nothing is published without the approval of the `release` environment. A token is never
   printed nor written in a clone (`repo_url`, `git fetch` with the URL only).

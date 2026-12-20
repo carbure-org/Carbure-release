@@ -1,6 +1,7 @@
 # shellcheck shell=bash
-# Suite server: the Docker image of the Carbure server (docker/Dockerfile, carbure:dev),
-# then its portal end-to-end tests (tests/e2e, Playwright) in Docker (stack/portal.yml).
+# Suite portal: step 2, after the image suite. The portal end-to-end tests of the Carbure
+# server (tests/e2e, Playwright) in Docker (stack/portal.yml), on the image of this run
+# (carbure:dev, built by the image suite, or here when it is missing).
 # PORTAL_ARGS: extra arguments of playwright test (e.g. "specs/auth.spec.js" or
 # "--shard=1/4").
 

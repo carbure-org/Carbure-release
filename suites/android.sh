@@ -21,7 +21,7 @@ mkdir -p "$REPORT/android"
 find "$ANDROID/app/build/outputs/apk" -name '*.apk' -exec cp {} "$REPORT/android/" \;
 ls "$REPORT/android"
 
-# The image of the server is the one of this run (built by the server suite or here)
+# The image of the server is the one of this run (built by the image suite or here)
 server_image "$SERVER"
 STATUS=0
 "$ANDROID/e2e/run.sh" --server-dir "$SERVER" || STATUS=$?

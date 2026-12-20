@@ -43,17 +43,30 @@
 
 ## Composants
 
+Une exécution est un pipeline, toujours dans cet ordre :
+
+1. **`image`** : l'image de développement du serveur, `carbure:dev`, est construite en local
+   depuis le clone testé (toujours, jamais une image restée d'une exécution précédente) ;
+2. **`portal`** : les tests de bout en bout du portail tournent sur cette image ;
+3. **`android`**, **`ios`** : les tests de bout en bout des apps tournent contre ce même serveur ;
+4. puis les autres composants : `scamprint`, `push`, `docs`.
+
+Une étape qui échoue arrête les étapes qui en dépendent, notées *not run* : aucun test du
+portail ni des apps sans image, aucun test des apps quand le portail échoue (`--keep-going`
+les lance quand même).
+
 | Suite | Dépôt | Compilation | Tests de bout en bout |
 |---|---|---|---|
-| `server` | [Carbure](https://github.com/carbure-org/Carbure) | Image Docker `carbure:dev` (`docker/Dockerfile`) | Les tests du portail (`tests/e2e`, Playwright) dans Docker |
-| `push` | Carbure-push (privé) | Image Docker `carbure-push:dev` | Le relais démarre avec MariaDB et Redis, `/v1/health` répond, sa base est lue |
+| `image` | [Carbure](https://github.com/carbure-org/Carbure) | Image Docker `carbure:dev` (`docker/Dockerfile`), construite en local | — |
+| `portal` | [Carbure](https://github.com/carbure-org/Carbure) | — (l'image de `image`) | Les tests du portail (`tests/e2e`, Playwright) dans Docker |
 | `android` | Carbure-app-android (privé) | `assembleDebug` (play et foss) | `e2e/run.sh` de l'app : compatibilité avec le serveur |
 | `ios` | Carbure-app-ios (privé) | Xcode (macOS seulement) | `e2e/run.sh` de l'app, dans le simulateur |
-| `docs` | [Carbure-docs](https://github.com/carbure-org/Carbure-docs) | `mkdocs build --strict` | Toutes les pages et tous les liens se construisent |
 | `scamprint` | [Carbure-scamprint](https://github.com/carbure-org/Carbure-scamprint) | — | `bsl-fr.yaml` est lu par le lecteur YAML du serveur |
+| `push` | Carbure-push (privé) | Image Docker `carbure-push:dev` | Le relais démarre avec MariaDB et Redis, `/v1/health` répond, sa base est lue |
+| `docs` | [Carbure-docs](https://github.com/carbure-org/Carbure-docs) | `mkdocs build --strict` | Toutes les pages et tous les liens se construisent |
 
 Les suites mobiles démarrent le serveur avec le script de l'app, sur l'image construite par
-la suite `server` : toutes les suites d'une exécution testent le même serveur.
+la suite `image` : toutes les suites d'une exécution testent le même serveur.
 
 ## Démarrer
 
@@ -70,17 +83,18 @@ un dépôt absent est cloné depuis GitHub) :
 ```
 
 ```bash
-./run.sh                                # toutes les suites
-./run.sh --only server,android          # quelques suites (--list les affiche)
+./run.sh                                # toutes les suites : image, portail, apps, puis les autres
+./run.sh --only image,portal,android    # quelques suites, toujours dans l'ordre du pipeline (--list)
 ./run.sh --ref Carbure=v1.14.0          # une branche, un tag ou un commit d'un dépôt (répétable)
 ./run.sh --clone                        # la branche main de chaque dépôt, pas les clones locaux
-./run.sh --build                        # reconstruire d'abord les images Docker
+./run.sh --keep-going                   # tester les apps même quand le portail échoue
+./run.sh --build                        # reconstruire aussi l'image du relais
 ./run.sh --keep                         # laisser tourner les piles (portail : http://127.0.0.1:8093/portal/)
 ```
 
 Prérequis : Docker (Docker Desktop sur macOS) et, pour les suites mobiles, un JDK avec le
-SDK Android (Android Studio) et Xcode. La première exécution construit l'image du serveur
-(woob : quelques minutes).
+SDK Android (Android Studio) et Xcode. Chaque exécution commence par construire l'image du
+serveur (la première fois avec woob : quelques minutes, ensuite le cache Docker).
 
 Le rapport d'une exécution est dans `reports/<date>/` (`reports/latest/`) : `summary.md`, le
 journal de chaque suite, le rapport Playwright (`portal/html`), les APK et les rapports de
@@ -89,7 +103,7 @@ tests des apps.
 | Variable | Usage |
 |---|---|
 | `PORTAL_ARGS` | Arguments de `playwright test`, par exemple `specs/auth.spec.js` ou `--shard=1/4` |
-| `CARBURE_IMAGE` | Une autre image du serveur (par exemple `ltoinel/carbure:latest`, celle publiée) |
+| `CARBURE_IMAGE` | Une autre image du serveur (par exemple `ltoinel/carbure:latest`, celle publiée) : la suite `image` est alors ignorée |
 | `WORKSPACE` | Dossier des clones (par défaut : le parent de ce dépôt) |
 | `CARBURE_TESTS_TOKEN` | Jeton pour cloner les dépôts privés (CI) |
 | `DOCKER_RUN_ARGS`, `PORTAL_COMPOSE_OVERRIDE` | Options supplémentaires des conteneurs (un proxy et son certificat) |
@@ -118,7 +132,7 @@ aucun workflow), et un environnement `release` avec des relecteurs obligatoires.
 ## Développement
 
 ```
-run.sh            point d'entrée : options, suites l'une après l'autre, résumé
+run.sh            point d'entrée : options, les suites en pipeline, résumé
 repos.conf        dépôts et refs par défaut
 lib/common.sh     clones (local, branche, tag, commit), images du serveur
 suites/<nom>.sh   une suite : compilation, puis tests de bout en bout
@@ -127,7 +141,8 @@ stack/*.yml       piles Docker Compose des suites
 ```
 
 Une nouvelle suite est un `suites/<nom>.sh` (code 0 : réussie, 2 : ignorée sur cette
-machine, autre : échouée) déclaré dans `run.sh`. Lint : `shellcheck -x run.sh lib/*.sh suites/*.sh`.
+machine, autre : échouée) déclaré dans `run.sh`, dans `ALL_SUITES` (sa place dans le pipeline) et
+dans `needs` (les étapes dont elle dépend). Lint : `shellcheck -x run.sh lib/*.sh suites/*.sh`.
 
 ## Assistance
 
