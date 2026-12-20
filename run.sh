@@ -121,6 +121,23 @@ cleanup() {
     rm -rf "$WORK"
 }
 
+# One run at a time on this machine: the runs share the names of the images and of the
+# stacks, and the ports (the first to end would remove what the other one uses). A lock
+# left by a run that no longer exists is taken over.
+LOCK="${TMPDIR:-/tmp}/carbure-release.lock"
+if ! mkdir "$LOCK" 2>/dev/null; then
+    other=$(cat "$LOCK/pid" 2>/dev/null || true)
+    if [[ -n "$other" ]] && kill -0 "$other" 2>/dev/null; then
+        fail "Another run is in progress (pid $other, $(cat "$LOCK/root" 2>/dev/null || echo unknown)): wait for its end"
+    fi
+    rm -rf "$LOCK"
+    mkdir "$LOCK" || fail "Cannot create the lock $LOCK"
+fi
+echo $$ > "$LOCK/pid"
+echo "$ROOT" > "$LOCK/root"
+release_lock() { rm -rf "$LOCK"; }
+trap release_lock EXIT
+
 if [[ "$CLEAN" -eq 1 ]]; then
     require_docker
     cleanup
@@ -147,7 +164,7 @@ export REPORT
 rm -rf "$WORK"
 mkdir -p "$REPORT/logs" "$WORK"
 ln -sfn "$(basename "$REPORT")" "$ROOT/reports/latest"
-[[ "$KEEP" -eq 1 ]] || trap cleanup EXIT
+[[ "$KEEP" -eq 1 ]] || trap 'cleanup; release_lock' EXIT
 # Ctrl+C: the suite running stops, the next ones are not run, the report is still written
 INTERRUPTED=0
 trap 'INTERRUPTED=1; warn "Interrupted: writing the report"' INT TERM
