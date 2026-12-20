@@ -32,6 +32,18 @@ repo_field() {
     awk -v n="$name" -v f="$field" '$1 == n { print $f }' "$ROOT/repos.conf"
 }
 
+# Repository of a component option of run.sh (--server, --android…)
+component_repo() {
+    case "$1" in
+        server) echo Carbure ;;
+        push) echo Carbure-push ;;
+        android) echo Carbure-app-android ;;
+        ios) echo Carbure-app-ios ;;
+        docs) echo Carbure-docs ;;
+        scamprint) echo Carbure-scamprint ;;
+    esac
+}
+
 # Ref asked with --ref <name>=<ref> (REFS: one "name=ref" per line), empty otherwise
 repo_ref() {
     printf '%s\n' "${REFS:-}" | awk -F= -v n="$1" '$1 == n { print $2 }' | tail -n 1
@@ -62,6 +74,12 @@ repo_url() {
 repo_dir() {
     local name=$1 ref=${2:-} label=$1 local_dir target commit
     if [[ -n "$ref" ]]; then label="$name ($ref)"; else ref=$(repo_ref "$name"); fi
+    # latest: the latest release of the repository
+    if [[ "$ref" == latest ]]; then
+        ref=$(latest_release "$name")
+        [[ -n "$ref" ]] || fail "No release (tag vX.Y.Z) of $name"
+        [[ "$label" == "$name" ]] || label="$name ($ref)"
+    fi
     local_dir="$WORKSPACE/$name"
     if [[ -z "$ref" && "${LOCAL:-0}" -eq 1 && -d "$local_dir/.git" ]]; then
         record_repo "$name" "local checkout ($(git -C "$local_dir" branch --show-current 2>/dev/null || echo detached))" "$local_dir"

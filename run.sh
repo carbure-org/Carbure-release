@@ -9,7 +9,12 @@
 #   ./run.sh                          every suite, on the main branch of every repository
 #   ./run.sh --only portal,android    some suites, always in the pipeline order
 #                                     (image portal android android-release ios scamprint push docs)
-#   ./run.sh --ref Carbure=v1.14.0    a branch, tag or commit of a repository (repeatable)
+#   ./run.sh --server v1.14.0         the version of a component to test: a tag, a branch,
+#            --android latest         a commit, or latest (its highest tag vX.Y.Z); options
+#            --ios my-branch          --server --push --android --ios --docs --scamprint
+#                                     (default: main)
+#   ./run.sh --ref Carbure=v1.14.0    the same, by repository name (repos.conf, repeatable)
+#   ./run.sh --server-release v1.13.0 the server of android-release (default: latest)
 #   ./run.sh --local                  the local checkouts next to Carbure-release, as they
 #                                     are (current branch, uncommitted changes)
 #   ./run.sh --keep-going             test the apps even when the portal tests fail
@@ -29,7 +34,7 @@
 # Environment: WORKSPACE (folder of the local checkouts, the parent of Carbure-release),
 #              CARBURE_IMAGE (another image of the server, e.g. ltoinel/carbure:latest),
 #              CARBURE_DB_IMAGE, CARBURE_TESTS_TOKEN (token for the private repositories),
-#              SERVER_RELEASE (release of the server of android-release, default the latest).
+#              SERVER_RELEASE (as --server-release).
 
 set -euo pipefail
 
@@ -68,7 +73,8 @@ needs() {
 }
 
 usage() {
-    sed -n '3,32p' "$0" | sed 's/^# \{0,1\}//'
+    # The header comment of this script
+    awk 'NR < 3 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"
     exit "${1:-0}"
 }
 
@@ -80,6 +86,12 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --only) IFS=, read -r -a SUITES <<< "$2"; shift 2 ;;
         --ref) [[ "$2" == *=* ]] || fail "--ref expects <repository>=<ref>"; REFS+="$2"$'\n'; shift 2 ;;
+        --server|--push|--android|--ios|--docs|--scamprint)
+            [[ -n "${2:-}" && "$2" != -* ]] || fail "$1 expects a tag, a branch, a commit or latest"
+            REFS+="$(component_repo "${1#--}")=$2"$'\n'; shift 2 ;;
+        --server-release)
+            [[ -n "${2:-}" && "$2" != -* ]] || fail "$1 expects a tag or latest"
+            export SERVER_RELEASE=$2; shift 2 ;;
         --local) LOCAL=1; shift ;;
         --keep) KEEP=1; shift ;;
         --keep-going) KEEP_GOING=1; shift ;;

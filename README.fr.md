@@ -92,12 +92,22 @@ clones posés à côté, tels quels :
 ```bash
 ./run.sh                                # toutes les suites sur main : image, portail, apps, puis les autres
 ./run.sh --only image,portal,android    # quelques suites, toujours dans l'ordre du pipeline (--list)
-./run.sh --ref Carbure=v1.14.0          # une branche, un tag ou un commit d'un dépôt (répétable)
+./run.sh --server v1.14.0 --android latest --ios ma-branche
+                                        # la version de chaque composant : un tag, une branche, un
+                                        # commit ou latest (tag vX.Y.Z le plus haut) ; main par défaut.
+                                        # Options --server --push --android --ios --docs --scamprint
+./run.sh --ref Carbure=v1.14.0          # la même chose, par nom de dépôt (répétable)
+./run.sh --server-release v1.13.0       # la release serveur de android-release (latest par défaut)
 ./run.sh --local                        # les clones locaux, modifications non commitées comprises
 ./run.sh --keep-going                   # tester les apps même quand le portail échoue
 ./run.sh --keep                         # garder piles, images et .work/ (portail : http://127.0.0.1:8093/portal/)
 ./run.sh --clean                        # supprimer ce qu'une exécution interrompue ou --keep a laissé
 ```
+
+Sur GitHub, **Actions › End-to-end tests › Run workflow** propose les mêmes choix, un champ
+par composant (serveur, app Android, relais, documentation, ScamPrint, release serveur de
+`android-release`) ; iOS ne tourne que sur un Mac. Le rapport et ses preuves sont joints à
+l'exécution.
 
 Prérequis : Docker (Docker Desktop sur macOS) et, pour les suites mobiles, un JDK avec le
 SDK Android (Android Studio) et Xcode. Chaque exécution commence par construire l'image du

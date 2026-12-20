@@ -2,7 +2,7 @@
 # Suite android-release: the server compatibility tests of the Android app of this run
 # against the latest release of the server (its highest tag vX.Y.Z, the version the users
 # run), as the suite android does against its main branch: an app must keep working with
-# the server the users have. SERVER_RELEASE=vX.Y.Z tests another release. The image of that
+# the server the users have. --server-release vX.Y.Z (SERVER_RELEASE) tests another release. The image of that
 # release is built from its tag (carbure-release/server:release, removed at the end).
 
 # shellcheck source=lib/android.sh
@@ -12,7 +12,8 @@ if [[ -n "${CARBURE_IMAGE:-}" ]]; then
     warn "CARBURE_IMAGE=$CARBURE_IMAGE replaces the images built from the commits: skipped"
     exit 2
 fi
-RELEASE=${SERVER_RELEASE:-$(latest_release Carbure)}
+RELEASE=${SERVER_RELEASE:-latest}
+[[ "$RELEASE" != latest ]] || RELEASE=$(latest_release Carbure)
 [[ -n "$RELEASE" ]] || fail "No release (tag vX.Y.Z) of Carbure found"
 ANDROID=$(repo_dir Carbure-app-android)
 SERVER=$(repo_dir Carbure "$RELEASE")

@@ -91,12 +91,22 @@ to it instead, as they are:
 ```bash
 ./run.sh                                # every suite on main: image, portal, apps, then the others
 ./run.sh --only image,portal,android    # some suites, always in the pipeline order (--list)
-./run.sh --ref Carbure=v1.14.0          # a branch, tag or commit of a repository (repeatable)
+./run.sh --server v1.14.0 --android latest --ios my-branch
+                                        # the version of each component: a tag, a branch, a commit
+                                        # or latest (highest tag vX.Y.Z); default main. Options
+                                        # --server --push --android --ios --docs --scamprint
+./run.sh --ref Carbure=v1.14.0          # the same, by repository name (repeatable)
+./run.sh --server-release v1.13.0       # the server release of android-release (default latest)
 ./run.sh --local                        # the local checkouts, uncommitted changes included
 ./run.sh --keep-going                   # test the apps even when the portal fails
 ./run.sh --keep                         # keep stacks, images and .work/ (portal: http://127.0.0.1:8093/portal/)
 ./run.sh --clean                        # remove what an interrupted or --keep run left
 ```
+
+On GitHub, **Actions › End-to-end tests › Run workflow** takes the same choices, one field
+per component (server, Android app, relay, documentation, ScamPrint, server release of
+`android-release`); iOS runs on a Mac only. The report and its evidence are attached to the
+run.
 
 Requirements: Docker (Docker Desktop on macOS), and for the mobile suites a JDK with the
 Android SDK (Android Studio) and Xcode. Every run starts by building the image of the
