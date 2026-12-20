@@ -2,8 +2,13 @@
 # Shared functions of run.sh and the suites (sourced, not run).
 #
 # Set by run.sh before a suite runs: ROOT (this repository), WORKSPACE (the folder of the
-# checkouts), WORK (.work/), REPORT (the report folder of the run), BUILD (1: rebuild the
-# images), KEEP (1: leave the stacks running), CLONE (1: always clone).
+# checkouts), WORK (.work/, removed at the end of a run), REPORT (the working folder of the
+# run: logs, in .work/), BUILD (1: rebuild the images), KEEP (1: leave the stacks, the
+# images and .work/), LOCAL (1: test the local checkouts as they are).
+
+# Images built by a run, removed at its end: never the carbure:dev of the development stack
+export SERVER_TEST_IMAGE=carbure-release/server:test
+export PUSH_TEST_IMAGE=carbure-release/push:test
 
 log() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33mWarning:\033[0m %s\n' "$*" >&2; }
@@ -43,17 +48,19 @@ repo_url() {
     fi
 }
 
-# Folder of a repository, printed on stdout (logs on stderr):
-# - with --ref (a branch, a tag or a commit): a checkout of that ref from GitHub, or from
-#   the local checkout when GitHub does not have it (an unpushed branch or tag);
-# - with --clone, or without a local checkout: the default ref of repos.conf from GitHub
-#   (never the local branch of that name, which may be behind);
-# - otherwise the local checkout next to Carbure-release, as it is (current branch, changes).
+# Folder of a repository, printed on stdout (logs on stderr), recorded in
+# $REPORT/repos.tsv for the report:
+# - by default, a checkout from GitHub of its default ref (repos.conf), in .work/repos/;
+# - with --ref (a branch, a tag or a commit): that ref from GitHub, or from the local
+#   checkout when GitHub does not have it (an unpushed branch or tag);
+# - with --local: the local checkout next to Carbure-release, as it is (current branch,
+#   uncommitted changes), when there is one.
 repo_dir() {
     local name=$1 ref local_dir target commit
     ref=$(repo_ref "$name")
     local_dir="$WORKSPACE/$name"
-    if [[ -z "$ref" && "${CLONE:-0}" -eq 0 && -d "$local_dir/.git" ]]; then
+    if [[ -z "$ref" && "${LOCAL:-0}" -eq 1 && -d "$local_dir/.git" ]]; then
+        record_repo "$name" "local checkout ($(git -C "$local_dir" branch --show-current 2>/dev/null || echo detached))" "$local_dir"
         printf '%s\n' "$local_dir"
         return
     fi
@@ -70,12 +77,14 @@ repo_dir() {
     # The token (CI) is given to this fetch only, never written in the clone
     if git -C "$target" fetch --quiet --depth 1 "$(repo_url "$name")" "$ref" >&2; then
         git -C "$target" checkout --quiet --detach FETCH_HEAD >&2
-    elif [[ "${CLONE:-0}" -eq 0 && -d "$local_dir/.git" ]] \
+        record_repo "$name" "GitHub $ref" "$target"
+    elif [[ -d "$local_dir/.git" ]] \
         && commit=$(git -C "$local_dir" rev-parse --verify --quiet "$ref^{commit}"); then
         printf 'Not on GitHub: checking out %s at %s from %s\n' "$name" "$ref" "$local_dir" >&2
         rm -rf "$target"
         git clone --quiet --shared --no-checkout "$local_dir" "$target" >&2
         git -C "$target" checkout --quiet --detach "$commit" >&2
+        record_repo "$name" "local $ref (not on GitHub)" "$target"
     else
         fail "Cannot fetch $name at $ref"
     fi
@@ -84,20 +93,29 @@ repo_dir() {
     printf '%s\n' "$target"
 }
 
+# One line of $REPORT/repos.tsv: repository, source, commit, version
+record_repo() {
+    [[ -n "${REPORT:-}" ]] || return 0
+    local sha
+    sha=$(git -C "$3" rev-parse HEAD 2>/dev/null || echo unknown)
+    grep -q "^$1	" "$REPORT/repos.tsv" 2>/dev/null && return 0
+    printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$sha" "$(describe "$3")" >> "$REPORT/repos.tsv"
+}
+
 # Version of a checkout, for the logs and the summary
 describe() {
     git -C "$1" describe --tags --always --dirty 2>/dev/null || echo unknown
 }
 
-# Image of the Carbure server (docker/Dockerfile, carbure:dev as built by its ./start.sh):
-# always built by the image suite (BUILD=1), built here when missing (a suite run alone).
-# CARBURE_IMAGE gives another image (a published one).
+# Image of the Carbure server (its docker/Dockerfile, the one of production and of its
+# development stack), tagged carbure-release/server:test, built when missing or with --build.
+# CARBURE_IMAGE gives another image (a published one, e.g. ltoinel/carbure:latest).
 server_image() {
     local server=$1
-    export CARBURE_IMAGE="${CARBURE_IMAGE:-carbure:dev}"
-    if [[ "$CARBURE_IMAGE" == carbure:dev ]] && { [[ "${BUILD:-0}" -eq 1 ]] || ! docker image inspect carbure:dev >/dev/null 2>&1; }; then
-        log "Building the image of the server (carbure:dev, as ./start.sh --build does: a few minutes)"
-        docker compose -f "$server/docker/docker-compose.yml" -f "$server/docker/docker-compose.dev.yml" build carbure
+    export CARBURE_IMAGE="${CARBURE_IMAGE:-$SERVER_TEST_IMAGE}"
+    if [[ "$CARBURE_IMAGE" == "$SERVER_TEST_IMAGE" ]] && { [[ "${BUILD:-0}" -eq 1 ]] || ! docker image inspect "$CARBURE_IMAGE" >/dev/null 2>&1; }; then
+        log "Building the image of the server ($CARBURE_IMAGE, docker/Dockerfile: a few minutes the first time)"
+        docker build --quiet -f "$server/docker/Dockerfile" -t "$CARBURE_IMAGE" "$server" >/dev/null
     fi
     # The MariaDB of the server's docker-compose.yml, as the mobile e2e do
     if [[ -z "${CARBURE_DB_IMAGE:-}" ]]; then

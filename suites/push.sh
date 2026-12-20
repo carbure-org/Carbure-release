@@ -7,10 +7,12 @@ require_docker
 PUSH=$(repo_dir Carbure-push)
 log "Carbure Push: $(describe "$PUSH") ($PUSH)"
 
-export PUSH_IMAGE="${PUSH_IMAGE:-carbure-push:dev}"
-if [[ "$PUSH_IMAGE" == carbure-push:dev ]] && { [[ "$BUILD" -eq 1 ]] || ! docker image inspect carbure-push:dev >/dev/null 2>&1; }; then
-    log "Building the image of the relay (carbure-push:dev)"
-    docker build -f "$PUSH/docker/Dockerfile" -t carbure-push:dev "$PUSH"
+export PUSH_IMAGE="${PUSH_IMAGE:-$PUSH_TEST_IMAGE}"
+# Always rebuilt from the checkout under test (an image left by an earlier run would test
+# an older relay); PUSH_IMAGE gives another image
+if [[ "$PUSH_IMAGE" == "$PUSH_TEST_IMAGE" ]]; then
+    log "Building the image of the relay ($PUSH_IMAGE)"
+    docker build --quiet -f "$PUSH/docker/Dockerfile" -t "$PUSH_IMAGE" "$PUSH" >/dev/null
 fi
 # The MariaDB and Redis of its sample deployment
 images=$(sed -n 's/^ *image: *\([^ "]*\).*/\1/p' "$PUSH/docker/docker-compose.sample.yml")

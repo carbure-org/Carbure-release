@@ -37,16 +37,19 @@
 - 🧪 **Une seule commande** lance les tests de bout en bout de tous les composants : `./run.sh`.
 - 🐳 **Docker seulement** : le serveur, sa base, le relais push et Playwright tournent dans des conteneurs, rien d'autre à installer que Docker (et un JDK / Xcode pour les apps mobiles).
 - 🔁 **Aucun test en double** : chaque dépôt garde ses propres tests de bout en bout ; celui-ci compile les composants et lance ces tests contre le même serveur.
-- 🏷️ **N'importe quelle version** : les clones locaux tels quels, ou une branche, un tag ou un commit (`--ref Carbure=v1.14.0`), pour vérifier que les apps marchent encore avec le dernier serveur publié.
+- 🏷️ **N'importe quelle version** : la branche `main` de chaque dépôt par défaut, une branche, un tag ou un commit (`--ref Carbure=v1.14.0`), ou les clones locaux tels quels (`--local`).
 - 🚦 **Release verrouillée** : le workflow Release teste les commits de `main`, attend l'approbation d'un mainteneur, puis les tague ; les workflows de release des composants publient.
-- 📋 **Un seul rapport** : un résumé par exécution, avec les journaux, le rapport Playwright et les APK.
+- 📋 **Un rapport de release** : un fichier Markdown par exécution, en anglais, avec les commits testés, ce que chaque suite a vérifié et le verdict : prêt pour la release ou non.
+- 🧹 **Rien ne traîne** : conteneurs, volumes, clones, journaux et images construites sont supprimés à la fin, même après Ctrl+C.
 
 ## Composants
 
 Une exécution est un pipeline, toujours dans cet ordre :
 
-1. **`image`** : l'image de développement du serveur, `carbure:dev`, est construite en local
-   depuis le clone testé (toujours, jamais une image restée d'une exécution précédente) ;
+1. **`image`** : l'image du serveur (son `docker/Dockerfile`, celui de la production) est
+   construite depuis le commit testé, sous le nom `carbure-release/server:test` (toujours,
+   jamais une image restée d'une exécution précédente ; le `carbure:dev` de la pile de
+   développement n'est pas touché) ;
 2. **`portal`** : les tests de bout en bout du portail tournent sur cette image ;
 3. **`android`**, **`ios`** : les tests de bout en bout des apps tournent contre ce même serveur ;
 4. puis les autres composants : `scamprint`, `push`, `docs`.
@@ -57,12 +60,12 @@ les lance quand même).
 
 | Suite | Dépôt | Compilation | Tests de bout en bout |
 |---|---|---|---|
-| `image` | [Carbure](https://github.com/carbure-org/Carbure) | Image Docker `carbure:dev` (`docker/Dockerfile`), construite en local | — |
+| `image` | [Carbure](https://github.com/carbure-org/Carbure) | Image Docker `carbure-release/server:test` (`docker/Dockerfile`) | — |
 | `portal` | [Carbure](https://github.com/carbure-org/Carbure) | — (l'image de `image`) | Les tests du portail (`tests/e2e`, Playwright) dans Docker |
 | `android` | Carbure-app-android (privé) | `assembleDebug` (play et foss) | `e2e/run.sh` de l'app : compatibilité avec le serveur |
 | `ios` | Carbure-app-ios (privé) | Xcode (macOS seulement) | `e2e/run.sh` de l'app, dans le simulateur |
 | `scamprint` | [Carbure-scamprint](https://github.com/carbure-org/Carbure-scamprint) | — | `bsl-fr.yaml` est lu par le lecteur YAML du serveur |
-| `push` | Carbure-push (privé) | Image Docker `carbure-push:dev` | Le relais démarre avec MariaDB et Redis, `/v1/health` répond, sa base est lue |
+| `push` | Carbure-push (privé) | Image Docker `carbure-release/push:test` | Le relais démarre avec MariaDB et Redis, `/v1/health` répond, sa base est lue |
 | `docs` | [Carbure-docs](https://github.com/carbure-org/Carbure-docs) | `mkdocs build --strict` | Toutes les pages et tous les liens se construisent |
 
 Les suites mobiles démarrent le serveur avec le script de l'app, sur l'image construite par
@@ -70,8 +73,9 @@ la suite `image` : toutes les suites d'une exécution testent le même serveur.
 
 ## Démarrer
 
-Cloner ce dépôt à côté des autres dépôts Carbure (les clones locaux sont pris tels quels ;
-un dépôt absent est cloné depuis GitHub) :
+Cloner ce dépôt n'importe où : par défaut, une exécution teste la branche `main` de chaque
+dépôt, récupérée depuis GitHub dans `.work/`. Avec `--local`, elle teste à la place les
+clones posés à côté, tels quels :
 
 ```
 ~/Workspace/carbure/
@@ -83,35 +87,52 @@ un dépôt absent est cloné depuis GitHub) :
 ```
 
 ```bash
-./run.sh                                # toutes les suites : image, portail, apps, puis les autres
+./run.sh                                # toutes les suites sur main : image, portail, apps, puis les autres
 ./run.sh --only image,portal,android    # quelques suites, toujours dans l'ordre du pipeline (--list)
 ./run.sh --ref Carbure=v1.14.0          # une branche, un tag ou un commit d'un dépôt (répétable)
-./run.sh --clone                        # la branche main de chaque dépôt sur GitHub, pas les clones locaux
+./run.sh --local                        # les clones locaux, modifications non commitées comprises
 ./run.sh --keep-going                   # tester les apps même quand le portail échoue
-./run.sh --build                        # reconstruire aussi l'image du relais
-./run.sh --keep                         # laisser tourner les piles (portail : http://127.0.0.1:8093/portal/)
-./run.sh --clean                        # supprimer ce que les exécutions laissent : piles, clones, rapports
+./run.sh --keep                         # garder piles, images et .work/ (portail : http://127.0.0.1:8093/portal/)
+./run.sh --clean                        # supprimer ce qu'une exécution interrompue ou --keep a laissé
 ```
 
 Prérequis : Docker (Docker Desktop sur macOS) et, pour les suites mobiles, un JDK avec le
 SDK Android (Android Studio) et Xcode. Chaque exécution commence par construire l'image du
 serveur (la première fois avec woob : quelques minutes, ensuite le cache Docker).
 
-Le rapport d'une exécution est dans `reports/<date>/` (`reports/latest/`) : `summary.md`, le
-journal de chaque suite, le rapport Playwright (`portal/html`), les APK et les rapports de
-tests des apps.
+### Rapport de release
 
-À la fin d'une exécution, les conteneurs et volumes des tests et les clones (`.work/`) sont
-supprimés ; les 10 derniers rapports sont gardés (`REPORTS_KEPT`). `./run.sh --clean`
-supprime le reste : tous les rapports et l'image du relais. L'image `carbure:dev` est
-gardée (pile de développement du serveur, e2e des apps), comme les sorties de compilation
-des apps dans leurs propres clones (`app/build/`, `build/`, ignorés par Git).
+Chaque exécution se termine par `reports/release-report-<date>.md`, en anglais, aussi affiché
+à la fin (les 10 derniers sont gardés, `REPORTS_KEPT`) :
+
+- **Verdict** : ✅ **READY** (toutes les suites passent sur les commits de `main`, rien
+  d'omis), ⚠️ **READY WITH GAPS** (rien n'échoue, mais l'exécution n'a pas tout couvert :
+  une suite ignorée comme iOS hors macOS, `--only`, `--local`, `PORTAL_ARGS`,
+  `CARBURE_IMAGE`) ou ❌ **NOT READY** (une suite a échoué ou n'a pas pu tourner). Code de
+  sortie 1 seulement si pas prêt.
+- **Suites** : ce que chacune vérifie, son résultat et ses compteurs (tests Playwright, APK
+  construits, tests de compatibilité des apps, pages de la doc…). Une suite de tests où
+  aucun test n'a tourné est en échec.
+- **Composants** : dépôt, source (ref GitHub ou clone local), commit et version.
+- **Échecs** : les dernières lignes du journal de chaque suite en échec.
+
+### Nettoyage
+
+À la fin d'une exécution, même en échec ou interrompue (Ctrl+C), tout ce qu'elle a créé est
+supprimé : les conteneurs et volumes des tests, `.work/` (clones et journaux) et les images
+qu'elle a construites (`carbure-release/server:test`, `carbure-release/push:test`). Seuls
+les rapports restent. Les images téléchargées (MariaDB, Redis, Playwright, Python) sont
+gardées en cache, comme le cache de build de Docker. `--keep` garde tout pour déboguer ;
+`./run.sh --clean` le supprime ensuite. Avec `--local`, les builds des apps écrivent dans
+leurs propres clones (`app/build/`, `build/`, ignorés par Git), comme un build depuis
+Android Studio ou Xcode.
 
 | Variable | Usage |
 |---|---|
 | `PORTAL_ARGS` | Arguments de `playwright test`, par exemple `specs/auth.spec.js` ou `--shard=1/4` |
 | `CARBURE_IMAGE` | Une autre image du serveur (par exemple `ltoinel/carbure:latest`, celle publiée) : la suite `image` est alors ignorée |
-| `WORKSPACE` | Dossier des clones (par défaut : le parent de ce dépôt) |
+| `REPORTS_KEPT` | Nombre de rapports de release gardés dans `reports/` (10) |
+| `WORKSPACE` | Dossier des clones locaux pour `--local` (par défaut : le parent de ce dépôt) |
 | `CARBURE_TESTS_TOKEN` | Jeton pour cloner les dépôts privés (CI) |
 | `DOCKER_RUN_ARGS`, `PORTAL_COMPOSE_OVERRIDE` | Options supplémentaires des conteneurs (un proxy et son certificat) |
 
@@ -141,7 +162,8 @@ aucun workflow), et un environnement `release` avec des relecteurs obligatoires.
 ```
 run.sh            point d'entrée : options, les suites en pipeline, résumé
 repos.conf        dépôts et refs par défaut
-lib/common.sh     clones (local, branche, tag, commit), images du serveur
+lib/common.sh     clones (GitHub, branche, tag, commit, local), images construites par le run
+lib/report.sh     rapport de release et verdict
 suites/<nom>.sh   une suite : compilation, puis tests de bout en bout
 stack/*.yml       piles Docker Compose des suites
 .github/workflows e2e.yml (pull requests, à la demande), release.yml, lint.yml

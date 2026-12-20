@@ -4,7 +4,7 @@ name: carbure-release-push
 
 services:
   relay:
-    image: ${PUSH_IMAGE:-carbure-push:dev}
+    image: ${PUSH_IMAGE:-carbure-release/push:test}
     depends_on:
       db:
         condition: service_healthy

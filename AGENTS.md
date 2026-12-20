@@ -22,9 +22,10 @@ of Carbure, `e2e/README.md` of the apps).
 
 | Path | Content |
 |---|---|
-| `run.sh` | Entry point: options, the suites as a pipeline (image, portal, apps, then the others; a failed step stops the steps that need it), summary in `reports/<date>/` |
+| `run.sh` | Entry point: options, the suites as a pipeline (image, portal, apps, then the others; a failed step stops the steps that need it), release report `reports/release-report-<date>.md`, cleanup in a trap |
 | `repos.conf` | Repositories tested and their default refs |
-| `lib/common.sh` | Checkouts (local, branch, tag, commit), image of the server |
+| `lib/common.sh` | Checkouts (GitHub by default, branch, tag, commit, `--local`), images built by the run |
+| `lib/report.sh` | Release report (English) and verdict: READY, READY WITH GAPS, NOT READY |
 | `suites/<name>.sh` | One suite (`image`, `portal`, `android`, `ios`, `scamprint`, `push`, `docs`): build, then end-to-end tests. Exit 0 passed, 2 skipped, other failed |
 | `stack/*.yml` | Docker Compose stacks of the suites (`portal.yml`, `push.yml`) |
 | `.github/workflows/` | `e2e.yml` (PRs, by hand, called by the release; no nightly run), `release.yml`, `lint.yml`, `pr-title.yml` |
@@ -33,7 +34,8 @@ of Carbure, `e2e/README.md` of the apps).
 
 ```bash
 ./run.sh --list                         # the suites
-./run.sh --only image,portal            # the image, then the portal, on the local checkouts
+./run.sh --only image,portal            # the image, then the portal, on main
+./run.sh --local --only portal          # the local checkouts, as they are
 ./run.sh --ref Carbure=v1.14.0          # another ref of a repository
 PORTAL_ARGS=specs/auth.spec.js ./run.sh --only portal
 shellcheck -x run.sh lib/*.sh suites/*.sh
@@ -42,20 +44,28 @@ shellcheck -x run.sh lib/*.sh suites/*.sh
 ## Local environment
 
 - LF line endings. Scripts run on the Bash 3.2 of macOS: no associative arrays, no `mapfile`.
-- `reports/` and `.work/` are local and ignored.
+- `reports/` (release reports) and `.work/` (clones, logs, removed at the end of a run) are
+  local and ignored.
 - Machine-specific notes go in an untracked `CLAUDE.local.md`, not here.
 
 ## Rules
 
 - **No duplicated test**: a test of a component goes in its repository; a suite here calls
   it (e.g. `e2e/run.sh` of the apps). Only the tests **between** components live here.
-- **No duplicated image**: the suites use the images of the components (`carbure:dev` from
-  the server's `docker/Dockerfile`, the MariaDB of its `docker-compose.yml`, the relay's
-  `docker/Dockerfile`), never an image of their own.
-- A run is a pipeline: the image `carbure:dev` is always built locally first (suite
-  `image`), then the portal end-to-end tests, then the apps. Every suite of a run tests the
-  **same** server; the release tags the **commit that was
-  tested** (resolved once in `e2e.yml`), never a branch head read later.
+- **No duplicated image**: the suites build the images of the components from their own
+  Dockerfiles (the server's `docker/Dockerfile`, the relay's), under temporary tags
+  `carbure-release/server:test` and `carbure-release/push:test` removed at the end, and use
+  the MariaDB of the server's `docker-compose.yml`; never an image of their own, and never
+  the `carbure:dev` of the developer's stack.
+- A run is a pipeline: the image of the server is always built first from the commit under
+  test (suite `image`), then the portal end-to-end tests, then the apps. Every suite of a
+  run tests the **same** server; the release tags the **commit that was tested**
+  (resolved once in `e2e.yml`), never a branch head read later.
+- **A run leaves only its report**: everything it creates (stacks, volumes, `.work/`,
+  images built) is removed in the `cleanup` trap, also on failure and Ctrl+C. A new suite
+  writes only under `$REPORT` or `.work/`, never in a checkout of the user.
+- The verdict is READY only when every suite passed on GitHub commits; a test suite that
+  ran no test is failed (`tests_ran` in `lib/report.sh`).
 - Nothing is published without the approval of the `release` environment. A token is never
   printed nor written in a clone (`repo_url`, `git fetch` with the URL only).
 - Docker only on the machine (plus a JDK / Xcode for the apps): no PHP, Node or browser

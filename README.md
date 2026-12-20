@@ -37,16 +37,19 @@
 - 🧪 **One command** runs the end-to-end tests of every component: `./run.sh`.
 - 🐳 **Docker only**: the server, its database, the push relay and Playwright run in containers, nothing to install but Docker (and a JDK / Xcode for the mobile apps).
 - 🔁 **No duplicated tests**: each repository keeps its own end-to-end tests; this one builds the components and runs those tests against the same server.
-- 🏷️ **Any version**: local checkouts as they are, or any branch, tag or commit (`--ref Carbure=v1.14.0`), to check that the apps still work with the last published server.
+- 🏷️ **Any version**: the `main` branch of every repository by default, any branch, tag or commit (`--ref Carbure=v1.14.0`), or the local checkouts as they are (`--local`).
 - 🚦 **Gated release**: the Release workflow tests the commits of `main`, waits for a maintainer's approval, then tags them; the release workflows of the components publish.
-- 📋 **One report**: a summary per run, with the logs, the Playwright report and the APKs.
+- 📋 **A release report**: one Markdown file per run, in English, with the commits tested, what each suite verified and the verdict: ready for release or not.
+- 🧹 **Nothing left behind**: containers, volumes, clones, logs and the images built are removed at the end, even after Ctrl+C.
 
 ## Components
 
 A run is a pipeline, always in this order:
 
-1. **`image`**: the development image of the server, `carbure:dev`, is built locally from
-   the checkout under test (always, never an image left over from an earlier run);
+1. **`image`**: the image of the server (its `docker/Dockerfile`, the one of production)
+   is built from the commit under test, as `carbure-release/server:test` (always, never an
+   image left over from an earlier run; the `carbure:dev` of the development stack is left
+   alone);
 2. **`portal`**: the portal end-to-end tests run on that image;
 3. **`android`**, **`ios`**: the end-to-end tests of the apps run against that same server;
 4. then the other components: `scamprint`, `push`, `docs`.
@@ -56,12 +59,12 @@ without an image, no app test when the portal fails (`--keep-going` runs them an
 
 | Suite | Repository | Build | End-to-end tests |
 |---|---|---|---|
-| `image` | [Carbure](https://github.com/carbure-org/Carbure) | Docker image `carbure:dev` (`docker/Dockerfile`), built locally | — |
+| `image` | [Carbure](https://github.com/carbure-org/Carbure) | Docker image `carbure-release/server:test` (`docker/Dockerfile`) | — |
 | `portal` | [Carbure](https://github.com/carbure-org/Carbure) | — (the image of `image`) | The portal tests (`tests/e2e`, Playwright) in Docker |
 | `android` | Carbure-app-android (private) | `assembleDebug` (play and foss) | `e2e/run.sh` of the app: compatibility with the server |
 | `ios` | Carbure-app-ios (private) | Xcode (macOS only) | `e2e/run.sh` of the app, in the simulator |
 | `scamprint` | [Carbure-scamprint](https://github.com/carbure-org/Carbure-scamprint) | — | `bsl-fr.yaml` is read by the YAML reader of the server |
-| `push` | Carbure-push (private) | Docker image `carbure-push:dev` | The relay starts with MariaDB and Redis, `/v1/health` answers, its database is read |
+| `push` | Carbure-push (private) | Docker image `carbure-release/push:test` | The relay starts with MariaDB and Redis, `/v1/health` answers, its database is read |
 | `docs` | [Carbure-docs](https://github.com/carbure-org/Carbure-docs) | `mkdocs build --strict` | Every page and link builds |
 
 The mobile suites start the server with the app's own script, on the image built by the
@@ -69,8 +72,9 @@ The mobile suites start the server with the app's own script, on the image built
 
 ## Getting started
 
-Clone this repository next to the other Carbure repositories (the local checkouts are
-used as they are; a missing one is cloned from GitHub):
+Clone this repository anywhere: by default a run tests the `main` branch of every
+repository, fetched from GitHub into `.work/`. With `--local`, it tests the checkouts next
+to it instead, as they are:
 
 ```
 ~/Workspace/carbure/
@@ -82,34 +86,50 @@ used as they are; a missing one is cloned from GitHub):
 ```
 
 ```bash
-./run.sh                                # every suite: image, portal, apps, then the others
+./run.sh                                # every suite on main: image, portal, apps, then the others
 ./run.sh --only image,portal,android    # some suites, always in the pipeline order (--list)
 ./run.sh --ref Carbure=v1.14.0          # a branch, tag or commit of a repository (repeatable)
-./run.sh --clone                        # the main branch of every repository on GitHub, not the local checkouts
+./run.sh --local                        # the local checkouts, uncommitted changes included
 ./run.sh --keep-going                   # test the apps even when the portal fails
-./run.sh --build                        # also rebuild the image of the relay
-./run.sh --keep                         # leave the stacks running (portal: http://127.0.0.1:8093/portal/)
-./run.sh --clean                        # remove what the runs left: stacks, clones, reports
+./run.sh --keep                         # keep stacks, images and .work/ (portal: http://127.0.0.1:8093/portal/)
+./run.sh --clean                        # remove what an interrupted or --keep run left
 ```
 
 Requirements: Docker (Docker Desktop on macOS), and for the mobile suites a JDK with the
 Android SDK (Android Studio) and Xcode. Every run starts by building the image of the
 server (the first time with woob: a few minutes, then the Docker cache).
 
-The report of a run is in `reports/<date>/` (`reports/latest/`): `summary.md`, the log of
-each suite, the Playwright report (`portal/html`), the APKs and the test reports of the apps.
+### Release report
 
-At the end of a run, the containers and volumes of the tests and the clones (`.work/`) are
-removed; the last 10 reports are kept (`REPORTS_KEPT`). `./run.sh --clean` removes the rest:
-every report and the image of the relay. The image `carbure:dev` is kept (development stack
-of the server, e2e of the apps), as are the build outputs of the apps in their own checkouts
-(`app/build/`, `build/`, ignored by Git).
+Every run ends with `reports/release-report-<date>.md`, in English, also printed at the end
+of the run (the last 10 are kept, `REPORTS_KEPT`):
+
+- **Verdict**: ✅ **READY** (every suite passed on the `main` commits, nothing left out),
+  ⚠️ **READY WITH GAPS** (nothing failed, but the run did not cover everything: a suite
+  skipped such as iOS off macOS, `--only`, `--local`, `PORTAL_ARGS`, `CARBURE_IMAGE`), or
+  ❌ **NOT READY** (a suite failed or could not run). Exit code 1 only when not ready.
+- **Suites**: what each one verifies, its result and its counts (Playwright tests, APKs
+  built, compatibility tests of the apps, pages of the docs…). A test suite that ran no
+  test is failed.
+- **Components**: repository, source (GitHub ref or local checkout), commit and version.
+- **Failures**: the last lines of the log of each failed suite.
+
+### Cleanup
+
+At the end of a run, failed or interrupted (Ctrl+C) included, everything it created is
+removed: the containers and volumes of the tests, `.work/` (clones and logs) and the images
+it built (`carbure-release/server:test`, `carbure-release/push:test`). Only the reports
+stay. The pulled images (MariaDB, Redis, Playwright, Python) are kept as a cache, and so is
+the Docker build cache. `--keep` keeps everything for debugging; `./run.sh --clean` then
+removes it. With `--local`, the builds of the apps write in their own checkouts
+(`app/build/`, `build/`, ignored by Git), as a build from Android Studio or Xcode does.
 
 | Variable | Use |
 |---|---|
 | `PORTAL_ARGS` | Arguments of `playwright test`, e.g. `specs/auth.spec.js` or `--shard=1/4` |
 | `CARBURE_IMAGE` | Another image of the server (e.g. `ltoinel/carbure:latest`, the published one): the `image` suite is then skipped |
-| `WORKSPACE` | Folder of the checkouts (default: the parent of this repository) |
+| `REPORTS_KEPT` | Number of release reports kept in `reports/` (10) |
+| `WORKSPACE` | Folder of the local checkouts for `--local` (default: the parent of this repository) |
 | `CARBURE_TESTS_TOKEN` | Token to clone the private repositories (CI) |
 | `DOCKER_RUN_ARGS`, `PORTAL_COMPOSE_OVERRIDE` | Extra options of the containers (a proxy and its certificate) |
 
@@ -139,7 +159,8 @@ and an environment `release` with required reviewers.
 ```
 run.sh            entry point: options, the suites as a pipeline, summary
 repos.conf        repositories and default refs
-lib/common.sh     checkouts (local, branch, tag, commit), images of the server
+lib/common.sh     checkouts (GitHub, branch, tag, commit, local), images built by the run
+lib/report.sh     release report and verdict
 suites/<name>.sh  one suite: build, then end-to-end tests
 stack/*.yml       Docker Compose stacks of the suites
 .github/workflows e2e.yml (pull requests, by hand), release.yml, lint.yml

@@ -3,7 +3,7 @@
 #
 # - db:    the MariaDB of the server's docker-compose.yml (CARBURE_DB_IMAGE), recreated by
 #          the tests before each test (/api/__e2e/reset)
-# - api:   the server's image (CARBURE_IMAGE, carbure:dev) running its e2e router with
+# - api:   the server's image (CARBURE_IMAGE, carbure-release/server:test) running its e2e router with
 #          `php -S`, as in its CI and in the mobile e2e, the checkout mounted on /carbure
 # - tests: the Playwright image of the version of the server's package-lock.json, in the
 #          network of api: 127.0.0.1 is shared, so the fake push relay and fake SMTP that
@@ -26,7 +26,7 @@ services:
       - /var/lib/mysql
 
   api:
-    image: ${CARBURE_IMAGE:-carbure:dev}
+    image: ${CARBURE_IMAGE:-carbure-release/server:test}
     depends_on:
       db:
         condition: service_healthy

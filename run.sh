@@ -1,30 +1,31 @@
 #!/usr/bin/env bash
 #
 # End-to-end tests of every component of Carbure, together, as a pipeline: 1. build the
-# development image of the server (carbure:dev) locally, 2. end-to-end tests of the portal
-# on it, 3. end-to-end tests of the apps against it; then the other components. A step
-# that fails stops the steps that need it (reported "not run"). See README.md.
+# image of the server, 2. end-to-end tests of the portal on it, 3. end-to-end tests of the
+# apps against it; then the other components. A step that fails stops the steps that need
+# it (reported "not run"). The run ends with a release report and leaves nothing else
+# behind. See README.md.
 #
-#   ./run.sh                          every suite, on the checkouts next to Carbure-release
+#   ./run.sh                          every suite, on the main branch of every repository
 #   ./run.sh --only portal,android    some suites, always in the pipeline order
 #                                     (image portal android ios scamprint push docs)
-#   ./run.sh --ref Carbure=v1.14.0    a branch or tag of a repository (repeatable)
-#   ./run.sh --clone                  clone every repository (default refs of repos.conf)
-#                                     instead of the local checkouts
+#   ./run.sh --ref Carbure=v1.14.0    a branch, tag or commit of a repository (repeatable)
+#   ./run.sh --local                  the local checkouts next to Carbure-release, as they
+#                                     are (current branch, uncommitted changes)
 #   ./run.sh --keep-going             test the apps even when the portal tests fail
-#   ./run.sh --build                  also rebuild the image of the relay (the image of the
-#                                     server is always rebuilt by the image suite)
-#   ./run.sh --keep                   leave the stacks and clones after the tests
-#   ./run.sh --clean                  remove everything a run leaves: stacks, clones,
-#                                     reports, image of the relay (carbure:dev is kept)
+#   ./run.sh --keep                   keep the stacks, the images and .work/ (debugging)
+#   ./run.sh --clean                  remove what an interrupted or --keep run left
 #   ./run.sh --list                   list the suites
 #
-# After a run: the stacks and their volumes are removed, so are the clones (.work/); the
-# last REPORTS_KEPT (10) reports stay in reports/.
+# Result: reports/release-report-<date>.md (English): the commits tested, each suite with
+# what it verified, and the verdict (ready for release or not). Exit code 0 when ready.
+# Cleanup at the end (also after Ctrl+C), unless --keep: the containers and volumes of
+# the tests, the clones and logs (.work/), the images built by the run; the last
+# REPORTS_KEPT (10) reports are kept. Pulled images (MariaDB, Playwright…) stay as a cache.
 #
-# Environment: WORKSPACE (folder of the checkouts, the parent of Carbure-release),
-#              CARBURE_IMAGE (image of the server, carbure:dev), CARBURE_DB_IMAGE,
-#              CARBURE_TESTS_TOKEN (token to clone the private repositories, CI).
+# Environment: WORKSPACE (folder of the local checkouts, the parent of Carbure-release),
+#              CARBURE_IMAGE (another image of the server, e.g. ltoinel/carbure:latest),
+#              CARBURE_DB_IMAGE, CARBURE_TESTS_TOKEN (token for the private repositories).
 
 set -euo pipefail
 
@@ -34,17 +35,19 @@ export WORKSPACE="${WORKSPACE:-$(dirname "$ROOT")}"
 export WORK="$ROOT/.work"
 # shellcheck source=lib/common.sh
 source "$ROOT/lib/common.sh"
+# shellcheck source=lib/report.sh
+source "$ROOT/lib/report.sh"
 
 # The pipeline, in order: the image, the portal, the apps, then the other components
 ALL_SUITES=(image portal android ios scamprint push docs)
 # Bash 3.2 of macOS: no associative arrays
 description() {
     case "$1" in
-        image) echo "1. Carbure server: local build of the development image carbure:dev" ;;
-        portal) echo "2. Portal: end-to-end tests (Playwright) on that image" ;;
-        android) echo "3. Android app: debug build, server compatibility tests" ;;
-        ios) echo "3. iOS app (macOS only): server compatibility tests in the simulator" ;;
-        scamprint) echo "ScamPrint referential: readable by the Carbure server" ;;
+        image) echo "Carbure server: build of the Docker image (docker/Dockerfile)" ;;
+        portal) echo "Portal: end-to-end tests (Playwright) on that image" ;;
+        android) echo "Android app: debug build, server compatibility tests" ;;
+        ios) echo "iOS app (macOS only): build, server compatibility tests in the simulator" ;;
+        scamprint) echo "ScamPrint referential: read by the YAML reader of the server" ;;
         push) echo "Carbure Push relay: Docker image, starts with MariaDB and Redis" ;;
         docs) echo "Documentation: strict build of carbure.org" ;;
     esac
@@ -60,20 +63,19 @@ needs() {
 }
 
 usage() {
-    sed -n '3,27p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '3,28p' "$0" | sed 's/^# \{0,1\}//'
     exit "${1:-0}"
 }
 
 SUITES=("${ALL_SUITES[@]}")
 REFS=""
-export BUILD=0 KEEP=0 CLONE=0 KEEP_GOING=0
+export BUILD=0 KEEP=0 LOCAL=0 KEEP_GOING=0
 CLEAN=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --only) IFS=, read -r -a SUITES <<< "$2"; shift 2 ;;
         --ref) [[ "$2" == *=* ]] || fail "--ref expects <repository>=<ref>"; REFS+="$2"$'\n'; shift 2 ;;
-        --clone) CLONE=1; shift ;;
-        --build) BUILD=1; shift ;;
+        --local) LOCAL=1; shift ;;
         --keep) KEEP=1; shift ;;
         --keep-going) KEEP_GOING=1; shift ;;
         --clean) CLEAN=1; shift ;;
@@ -84,17 +86,22 @@ while [[ $# -gt 0 ]]; do
 done
 export REFS
 
-# --clean: what the runs left on this machine (carbure:dev is the image of the development
-# stack of the server and of the e2e of the apps: kept)
-if [[ "$CLEAN" -eq 1 ]]; then
-    require_docker
+# What a run creates on this machine, besides its report: the stacks and their volumes,
+# .work/ (clones, logs) and the images it built. The pulled images stay (a cache).
+cleanup() {
+    local file
     for file in "$ROOT"/stack/*.yml; do
         CARBURE_SERVER_DIR=. PLAYWRIGHT_VERSION=0 REPORT=. PUSH_DATA=. \
             docker compose -f "$file" down --volumes --remove-orphans >/dev/null 2>&1 || true
     done
-    docker image rm carbure-push:dev >/dev/null 2>&1 || true
-    rm -rf "$WORK" "$ROOT/reports"
-    log "Removed: stacks and their volumes, .work/, reports/, image carbure-push:dev"
+    docker image rm "$SERVER_TEST_IMAGE" "$PUSH_TEST_IMAGE" >/dev/null 2>&1 || true
+    rm -rf "$WORK"
+}
+
+if [[ "$CLEAN" -eq 1 ]]; then
+    require_docker
+    cleanup
+    log "Removed: the stacks and their volumes, .work/, the images $SERVER_TEST_IMAGE and $PUSH_TEST_IMAGE"
     exit 0
 fi
 
@@ -109,12 +116,15 @@ for suite in "${ALL_SUITES[@]}"; do
 done
 require_docker
 
-# One report folder per run; the clones of the previous run are refreshed
-REPORT="$ROOT/reports/$(date +%Y%m%d-%H%M%S)"
+# Working folder of the run (logs, clones): in .work/, removed at the end
+STAMP=$(date +%Y%m%d-%H%M%S)
+STARTED=$(date '+%Y-%m-%d %H:%M:%S %Z')
+REPORT="$WORK/run"
 export REPORT
+rm -rf "$WORK"
 mkdir -p "$REPORT"
-rm -rf "$WORK/repos"
-ln -sfn "$REPORT" "$ROOT/reports/latest"
+[[ "$KEEP" -eq 1 ]] || trap cleanup EXIT
+trap 'warn "Interrupted"; exit 130' INT TERM
 
 # Result of a suite already run in this run, empty otherwise
 status_of() {
@@ -149,6 +159,11 @@ for i in "${!SUITES[@]}"; do
     code=${PIPESTATUS[0]}
     set -e
     DURATION[i]=$((SECONDS - start))
+    # A test suite that ran no test did not verify anything
+    if [[ $code -eq 0 ]] && ! tests_ran "$suite"; then
+        warn "Suite $suite: no test ran"
+        code=1
+    fi
     case $code in
         0) STATUS[i]=passed ;;
         2) STATUS[i]=skipped ;;
@@ -157,34 +172,16 @@ for i in "${!SUITES[@]}"; do
     log "Suite $suite: ${STATUS[$i]} (${DURATION[$i]} s)"
 done
 
-# Summary: terminal and reports/<run>/summary.md
-FAILED=0
-{
-    echo "# Carbure-release $(date '+%Y-%m-%d %H:%M')"
-    echo
-    echo "| Suite | Result | Duration | Log |"
-    echo "|---|---|---|---|"
-    for i in "${!SUITES[@]}"; do
-        suite=${SUITES[$i]}
-        log_link="[$suite.log]($suite.log)"
-        [[ "${STATUS[$i]}" == "not run"* ]] && log_link="—"
-        echo "| $suite | ${STATUS[$i]} | ${DURATION[$i]} s | $log_link |"
-        [[ "${STATUS[$i]}" == failed || "${STATUS[$i]}" == "not run"* ]] && FAILED=1
-    done
-    [[ -n "$REFS" ]] && { echo; echo "Refs: $(printf '%s' "$REFS" | tr '\n' ' ')"; }
-} > "$REPORT/summary.md"
-echo
-cat "$REPORT/summary.md"
-echo
-echo "Report: $REPORT"
-
-# Clean up: the clones (the stacks are removed by their suites), and the reports beyond
-# the last REPORTS_KEPT
-if [[ "$KEEP" -eq 0 ]]; then
-    rm -rf "$WORK"
-fi
+# The release report, the only file a run leaves (with the previous ones)
+mkdir -p "$ROOT/reports"
+FILE="$ROOT/reports/release-report-$STAMP.md"
+write_report > "$FILE"
 # shellcheck disable=SC2012 # names are dates, without spaces
-ls -1d "$ROOT"/reports/2* 2>/dev/null | sort -r | tail -n +"$((${REPORTS_KEPT:-10} + 1))" | while read -r old; do
-    rm -rf "$old"
-done
-exit $FAILED
+ls -1 "$ROOT"/reports/release-report-*.md 2>/dev/null | sort -r | tail -n +"$((${REPORTS_KEPT:-10} + 1))" \
+    | while read -r old; do rm -f "$old"; done
+
+echo
+sed -n '1,/^## Components/p' "$FILE" | sed '$d'
+echo "Report: $FILE"
+[[ "$KEEP" -eq 1 ]] && echo "Kept (--keep): the stacks, the images and $WORK; ./run.sh --clean removes them"
+[[ "$VERDICT" != "NOT READY" ]]

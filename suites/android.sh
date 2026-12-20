@@ -16,15 +16,31 @@ if [[ -z "${JAVA_HOME:-}" ]] && ! java -version >/dev/null 2>&1 && [[ -d "$STUDI
     export JAVA_HOME="$STUDIO_JDK"
 fi
 
+# The Android SDK: a fresh clone has no local.properties (sdk.dir of Android Studio)
+if [[ -z "${ANDROID_HOME:-}" && ! -f "$ANDROID/local.properties" && -d "$HOME/Library/Android/sdk" ]]; then
+    export ANDROID_HOME="$HOME/Library/Android/sdk"
+fi
+
 log "Build (assembleDebug)"
 "$ANDROID/gradlew" -p "$ANDROID" assembleDebug --quiet
-mkdir -p "$REPORT/android"
-find "$ANDROID/app/build/outputs/apk" -name '*.apk' -exec cp {} "$REPORT/android/" \;
-ls "$REPORT/android"
+# One line per APK built, counted by the report
+find "$ANDROID/app/build/outputs/apk" -name '*.apk' -exec basename {} \; | sed 's/^/APK built: /'
 
 # The image of the server is the one of this run (built by the image suite or here)
 server_image "$SERVER"
 STATUS=0
 "$ANDROID/e2e/run.sh" --server-dir "$SERVER" || STATUS=$?
-cp -R "$ANDROID/app/build/reports/tests/testPlayDebugUnitTest" "$REPORT/android/tests" 2>/dev/null || true
+# Tests of the JUnit results, counted by the report
+results="$ANDROID/app/build/test-results/testPlayDebugUnitTest"
+if [[ -d "$results" ]]; then
+    tests=0 failures=0
+    for xml in "$results"/TEST-*e2e*.xml; do
+        [[ -f "$xml" ]] || continue
+        count=$(sed -n 's/.*<testsuite[^>]* tests="\([0-9]*\)".*/\1/p' "$xml" | head -n 1)
+        failed=$(sed -n 's/.*<testsuite[^>]* failures="\([0-9]*\)".*/\1/p' "$xml" | head -n 1)
+        tests=$((tests + ${count:-0}))
+        failures=$((failures + ${failed:-0}))
+    done
+    echo "Server compatibility tests: $tests run, $failures failed"
+fi
 exit $STATUS
