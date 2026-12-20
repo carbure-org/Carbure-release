@@ -85,7 +85,7 @@ used as they are; a missing one is cloned from GitHub):
 ./run.sh                                # every suite: image, portal, apps, then the others
 ./run.sh --only image,portal,android    # some suites, always in the pipeline order (--list)
 ./run.sh --ref Carbure=v1.14.0          # a branch, tag or commit of a repository (repeatable)
-./run.sh --clone                        # the main branch of every repository, not the local checkouts
+./run.sh --clone                        # the main branch of every repository on GitHub, not the local checkouts
 ./run.sh --keep-going                   # test the apps even when the portal fails
 ./run.sh --build                        # also rebuild the image of the relay
 ./run.sh --keep                         # leave the stacks running (portal: http://127.0.0.1:8093/portal/)

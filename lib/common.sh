@@ -44,9 +44,10 @@ repo_url() {
 }
 
 # Folder of a repository, printed on stdout (logs on stderr):
-# - with --ref (a branch, a tag or a commit): a checkout of that ref, from the local
-#   checkout when there is one (its branches and tags, even unpushed), from GitHub otherwise;
-# - with --clone, or without a local checkout: a checkout of the default ref of repos.conf;
+# - with --ref (a branch, a tag or a commit): a checkout of that ref from GitHub, or from
+#   the local checkout when GitHub does not have it (an unpushed branch or tag);
+# - with --clone, or without a local checkout: the default ref of repos.conf from GitHub
+#   (never the local branch of that name, which may be behind);
 # - otherwise the local checkout next to Carbure-release, as it is (current branch, changes).
 repo_dir() {
     local name=$1 ref local_dir target commit
@@ -64,20 +65,19 @@ repo_dir() {
     fi
     rm -rf "$target"
     mkdir -p "$WORK/repos"
-    if [[ -d "$local_dir/.git" ]]; then
-        printf 'Checking out %s at %s from %s\n' "$name" "$ref" "$local_dir" >&2
-        commit=$(git -C "$local_dir" rev-parse --verify --quiet "$ref^{commit}" \
-            || git -C "$local_dir" rev-parse --verify --quiet "origin/$ref^{commit}") \
-            || fail "No $ref in $local_dir"
+    printf 'Cloning %s at %s from GitHub\n' "$name" "$ref" >&2
+    git init --quiet "$target" >&2
+    # The token (CI) is given to this fetch only, never written in the clone
+    if git -C "$target" fetch --quiet --depth 1 "$(repo_url "$name")" "$ref" >&2; then
+        git -C "$target" checkout --quiet --detach FETCH_HEAD >&2
+    elif [[ "${CLONE:-0}" -eq 0 && -d "$local_dir/.git" ]] \
+        && commit=$(git -C "$local_dir" rev-parse --verify --quiet "$ref^{commit}"); then
+        printf 'Not on GitHub: checking out %s at %s from %s\n' "$name" "$ref" "$local_dir" >&2
+        rm -rf "$target"
         git clone --quiet --shared --no-checkout "$local_dir" "$target" >&2
         git -C "$target" checkout --quiet --detach "$commit" >&2
     else
-        printf 'Cloning %s at %s from GitHub\n' "$name" "$ref" >&2
-        git init --quiet "$target" >&2
-        # The token (CI) is given to this fetch only, never written in the clone
-        git -C "$target" fetch --quiet --depth 1 "$(repo_url "$name")" "$ref" >&2 \
-            || fail "Cannot fetch $name at $ref"
-        git -C "$target" checkout --quiet --detach FETCH_HEAD >&2
+        fail "Cannot fetch $name at $ref"
     fi
     git -C "$target" remote add origin "https://github.com/$(repo_field "$name" 2).git" 2>/dev/null \
         || git -C "$target" remote set-url origin "https://github.com/$(repo_field "$name" 2).git"

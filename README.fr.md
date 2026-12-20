@@ -86,7 +86,7 @@ un dépôt absent est cloné depuis GitHub) :
 ./run.sh                                # toutes les suites : image, portail, apps, puis les autres
 ./run.sh --only image,portal,android    # quelques suites, toujours dans l'ordre du pipeline (--list)
 ./run.sh --ref Carbure=v1.14.0          # une branche, un tag ou un commit d'un dépôt (répétable)
-./run.sh --clone                        # la branche main de chaque dépôt, pas les clones locaux
+./run.sh --clone                        # la branche main de chaque dépôt sur GitHub, pas les clones locaux
 ./run.sh --keep-going                   # tester les apps même quand le portail échoue
 ./run.sh --build                        # reconstruire aussi l'image du relais
 ./run.sh --keep                         # laisser tourner les piles (portail : http://127.0.0.1:8093/portal/)

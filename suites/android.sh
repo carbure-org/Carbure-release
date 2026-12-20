@@ -9,9 +9,10 @@ SERVER=$(repo_dir Carbure)
 log "Android app: $(describe "$ANDROID") ($ANDROID)"
 log "Server: $(describe "$SERVER")"
 
-# Gradle needs a JDK to start: the one of Android Studio when none is installed (macOS)
+# Gradle needs a JDK to start: the one of Android Studio when none is installed (macOS has
+# a /usr/bin/java stub that only asks to install one, so run it rather than look for it)
 STUDIO_JDK="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
-if [[ -z "${JAVA_HOME:-}" ]] && ! command -v java >/dev/null 2>&1 && [[ -d "$STUDIO_JDK" ]]; then
+if [[ -z "${JAVA_HOME:-}" ]] && ! java -version >/dev/null 2>&1 && [[ -d "$STUDIO_JDK" ]]; then
     export JAVA_HOME="$STUDIO_JDK"
 fi
 
