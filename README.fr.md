@@ -90,6 +90,7 @@ un dépôt absent est cloné depuis GitHub) :
 ./run.sh --keep-going                   # tester les apps même quand le portail échoue
 ./run.sh --build                        # reconstruire aussi l'image du relais
 ./run.sh --keep                         # laisser tourner les piles (portail : http://127.0.0.1:8093/portal/)
+./run.sh --clean                        # supprimer ce que les exécutions laissent : piles, clones, rapports
 ```
 
 Prérequis : Docker (Docker Desktop sur macOS) et, pour les suites mobiles, un JDK avec le
@@ -99,6 +100,12 @@ serveur (la première fois avec woob : quelques minutes, ensuite le cache Docker
 Le rapport d'une exécution est dans `reports/<date>/` (`reports/latest/`) : `summary.md`, le
 journal de chaque suite, le rapport Playwright (`portal/html`), les APK et les rapports de
 tests des apps.
+
+À la fin d'une exécution, les conteneurs et volumes des tests et les clones (`.work/`) sont
+supprimés ; les 10 derniers rapports sont gardés (`REPORTS_KEPT`). `./run.sh --clean`
+supprime le reste : tous les rapports et l'image du relais. L'image `carbure:dev` est
+gardée (pile de développement du serveur, e2e des apps), comme les sorties de compilation
+des apps dans leurs propres clones (`app/build/`, `build/`, ignorés par Git).
 
 | Variable | Usage |
 |---|---|

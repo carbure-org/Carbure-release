@@ -89,6 +89,7 @@ used as they are; a missing one is cloned from GitHub):
 ./run.sh --keep-going                   # test the apps even when the portal fails
 ./run.sh --build                        # also rebuild the image of the relay
 ./run.sh --keep                         # leave the stacks running (portal: http://127.0.0.1:8093/portal/)
+./run.sh --clean                        # remove what the runs left: stacks, clones, reports
 ```
 
 Requirements: Docker (Docker Desktop on macOS), and for the mobile suites a JDK with the
@@ -97,6 +98,12 @@ server (the first time with woob: a few minutes, then the Docker cache).
 
 The report of a run is in `reports/<date>/` (`reports/latest/`): `summary.md`, the log of
 each suite, the Playwright report (`portal/html`), the APKs and the test reports of the apps.
+
+At the end of a run, the containers and volumes of the tests and the clones (`.work/`) are
+removed; the last 10 reports are kept (`REPORTS_KEPT`). `./run.sh --clean` removes the rest:
+every report and the image of the relay. The image `carbure:dev` is kept (development stack
+of the server, e2e of the apps), as are the build outputs of the apps in their own checkouts
+(`app/build/`, `build/`, ignored by Git).
 
 | Variable | Use |
 |---|---|

@@ -14,8 +14,13 @@
 #   ./run.sh --keep-going             test the apps even when the portal tests fail
 #   ./run.sh --build                  also rebuild the image of the relay (the image of the
 #                                     server is always rebuilt by the image suite)
-#   ./run.sh --keep                   leave the stacks running after the tests
+#   ./run.sh --keep                   leave the stacks and clones after the tests
+#   ./run.sh --clean                  remove everything a run leaves: stacks, clones,
+#                                     reports, image of the relay (carbure:dev is kept)
 #   ./run.sh --list                   list the suites
+#
+# After a run: the stacks and their volumes are removed, so are the clones (.work/); the
+# last REPORTS_KEPT (10) reports stay in reports/.
 #
 # Environment: WORKSPACE (folder of the checkouts, the parent of Carbure-release),
 #              CARBURE_IMAGE (image of the server, carbure:dev), CARBURE_DB_IMAGE,
@@ -55,13 +60,14 @@ needs() {
 }
 
 usage() {
-    sed -n '3,22p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '3,27p' "$0" | sed 's/^# \{0,1\}//'
     exit "${1:-0}"
 }
 
 SUITES=("${ALL_SUITES[@]}")
 REFS=""
 export BUILD=0 KEEP=0 CLONE=0 KEEP_GOING=0
+CLEAN=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --only) IFS=, read -r -a SUITES <<< "$2"; shift 2 ;;
@@ -70,12 +76,27 @@ while [[ $# -gt 0 ]]; do
         --build) BUILD=1; shift ;;
         --keep) KEEP=1; shift ;;
         --keep-going) KEEP_GOING=1; shift ;;
+        --clean) CLEAN=1; shift ;;
         --list) for s in "${ALL_SUITES[@]}"; do printf '%-10s %s\n' "$s" "$(description "$s")"; done; exit 0 ;;
         -h|--help) usage ;;
         *) warn "Unknown option: $1"; usage 1 ;;
     esac
 done
 export REFS
+
+# --clean: what the runs left on this machine (carbure:dev is the image of the development
+# stack of the server and of the e2e of the apps: kept)
+if [[ "$CLEAN" -eq 1 ]]; then
+    require_docker
+    for file in "$ROOT"/stack/*.yml; do
+        CARBURE_SERVER_DIR=. PLAYWRIGHT_VERSION=0 REPORT=. PUSH_DATA=. \
+            docker compose -f "$file" down --volumes --remove-orphans >/dev/null 2>&1 || true
+    done
+    docker image rm carbure-push:dev >/dev/null 2>&1 || true
+    rm -rf "$WORK" "$ROOT/reports"
+    log "Removed: stacks and their volumes, .work/, reports/, image carbure-push:dev"
+    exit 0
+fi
 
 for suite in "${SUITES[@]}"; do
     [[ -n "$(description "$suite")" ]] || fail "Unknown suite $suite (--list)"
@@ -156,4 +177,14 @@ echo
 cat "$REPORT/summary.md"
 echo
 echo "Report: $REPORT"
+
+# Clean up: the clones (the stacks are removed by their suites), and the reports beyond
+# the last REPORTS_KEPT
+if [[ "$KEEP" -eq 0 ]]; then
+    rm -rf "$WORK"
+fi
+# shellcheck disable=SC2012 # names are dates, without spaces
+ls -1d "$ROOT"/reports/2* 2>/dev/null | sort -r | tail -n +"$((${REPORTS_KEPT:-10} + 1))" | while read -r old; do
+    rm -rf "$old"
+done
 exit $FAILED
