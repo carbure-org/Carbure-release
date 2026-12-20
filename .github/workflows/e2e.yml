@@ -10,10 +10,24 @@ name: End-to-end tests
 on:
   workflow_dispatch:
     inputs:
-      refs:
-        description: Refs to test, e.g. "Carbure=v1.14.0 Carbure-app-android=my-branch" (default main)
-        required: false
-        default: ''
+      server:
+        description: Server (Carbure) to test, a tag, a branch, a commit or latest (highest tag vX.Y.Z)
+        default: main
+      android:
+        description: Android app to test (tag, branch, commit or latest)
+        default: main
+      push:
+        description: Carbure Push relay to test (tag, branch, commit or latest)
+        default: main
+      docs:
+        description: Documentation to test (tag, branch, commit or latest)
+        default: main
+      scamprint:
+        description: ScamPrint to test (tag, branch, commit or latest)
+        default: main
+      server_release:
+        description: Server release the Android app is also tested against (suite android-release)
+        default: latest
   workflow_call:
     inputs:
       refs:
@@ -49,7 +63,14 @@ jobs:
 
       - id: resolve
         env:
-          REFS: ${{ inputs.refs }}
+          # workflow_call: "<repository>=<ref>" pairs; by hand: one input per component
+          REFS: >-
+            ${{ inputs.refs }}
+            Carbure=${{ inputs.server || 'main' }}
+            Carbure-app-android=${{ inputs.android || 'main' }}
+            Carbure-push=${{ inputs.push || 'main' }}
+            Carbure-docs=${{ inputs.docs || 'main' }}
+            Carbure-scamprint=${{ inputs.scamprint || 'main' }}
           TOKEN: ${{ secrets.CARBURE_RELEASE_TOKEN }}
         run: |
           commits=""
@@ -57,7 +78,14 @@ jobs:
           while read -r name slug default; do
             [[ -z "$name" || "$name" == \#* ]] && continue
             ref=$default
-            for pair in $REFS; do [[ "${pair%%=*}" == "$name" ]] && ref=${pair#*=}; done
+            # The first pair of a repository wins (refs of workflow_call before the inputs)
+            for pair in $REFS; do [[ "${pair%%=*}" == "$name" ]] && { ref=${pair#*=}; break; }; done
+            if [[ "$ref" == latest ]]; then
+              ref=$(git ls-remote --tags --refs "https://${auth}github.com/$slug.git" 'v*' \
+                | sed -n 's#.*refs/tags/v\([0-9]*\.[0-9]*\.[0-9]*\)$#\1#p' \
+                | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1 | sed 's/^./v&/')
+              [[ -n "$ref" ]] || { echo "::error::No release (tag vX.Y.Z) in $slug"; exit 1; }
+            fi
             if [[ "$ref" =~ ^[0-9a-f]{40}$ ]]; then
               sha=$ref
             else
@@ -85,9 +113,10 @@ jobs:
         include:
           # The pipeline in one job, in this order: build of the image of the server, portal
           # end-to-end tests on it, then the Android app against it (not run when the
-          # portal fails), and ScamPrint, read by that image
+          # portal fails) and against the latest release of the server, and ScamPrint, read
+          # by that image
           - name: Image, portal and apps
-            suites: image,portal,android,scamprint
+            suites: image,portal,android,android-release,scamprint
           - name: Carbure Push
             suites: push
           - name: Documentation
@@ -111,6 +140,7 @@ jobs:
           CARBURE_TESTS_TOKEN: ${{ secrets.CARBURE_RELEASE_TOKEN }}
           COMMITS: ${{ needs.resolve.outputs.commits }}
           SUITES: ${{ matrix.suites }}
+          SERVER_RELEASE: ${{ inputs.server_release || 'latest' }}
         run: |
           args=()
           for pair in $COMMITS; do args+=(--ref "$pair"); done
@@ -119,11 +149,11 @@ jobs:
       # The release report of the job, on the page of the run and as an artifact
       - name: Release report
         if: always()
-        run: cat reports/release-report-*.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+        run: cat reports/latest/release-report.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: release-report-${{ strategy.job-index }}
-          path: reports/release-report-*.md
+          path: reports/20*/
           if-no-files-found: ignore
