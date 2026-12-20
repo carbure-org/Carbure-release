@@ -111,6 +111,12 @@ cleanup() {
         CARBURE_SERVER_DIR=. PLAYWRIGHT_VERSION=0 REPORT=. PUSH_DATA=. \
             docker compose -f "$file" down --volumes --remove-orphans >/dev/null 2>&1 || true
     done
+    # The relay takes its data folder (owner changed in its container): on Linux the user of
+    # the run can then no longer remove it; it gets it back through the image of the relay
+    if [[ -d "$WORK/push-data" ]] && ! rm -rf "$WORK/push-data" 2>/dev/null; then
+        docker run --rm --user 0 --entrypoint chown -v "$WORK/push-data:/data" "$PUSH_TEST_IMAGE" \
+            -R "$(id -u):$(id -g)" /data >/dev/null 2>&1 || true
+    fi
     docker image rm "$SERVER_TEST_IMAGE" "$RELEASE_TEST_IMAGE" "$PUSH_TEST_IMAGE" >/dev/null 2>&1 || true
     # Xcode builds the clone of the iOS app outside of it, in its DerivedData
     for data in "$HOME"/Library/Developer/Xcode/DerivedData/*/; do
