@@ -28,6 +28,9 @@ find "$ANDROID/app/build/outputs/apk" -name '*.apk' -exec basename {} \; | sed '
 
 # The image of the server is the one of this run (built by the image suite or here)
 server_image "$SERVER"
+# A stack and a port of its own: the e2e of the app run from a local checkout at the same
+# time would otherwise replace this server by theirs (same project name in the app)
+export COMPOSE_PROJECT_NAME=carbure-release-android E2E_PORT=8095
 STATUS=0
 "$ANDROID/e2e/run.sh" --server-dir "$SERVER" || STATUS=$?
 # Tests of the JUnit results, counted by the report

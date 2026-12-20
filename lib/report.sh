@@ -45,7 +45,7 @@ suite_detail() {
 portal_tests() {
     clean_log "$REPORT/logs/portal.log" | awk -v kind="$1" '
         /^ *[0-9]+ (passed|failed|flaky|skipped|did not run|interrupted)/ { on = ($2 == kind); next }
-        on && /^ *\[/ { sub(/^ */, ""); sub(/ (─)+ *$/, ""); print; next }
+        on && /^ *\[/ { sub(/^ */, ""); sub(/ [─ ]*$/, ""); print; next }
         on && !/^ *$/ { on = 0 }'
 }
 
