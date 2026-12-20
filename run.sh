@@ -106,16 +106,21 @@ export REFS
 # What a run creates on this machine, besides its report: the stacks and their volumes,
 # .work/ (clones, logs) and the images it built. The pulled images stay (a cache).
 cleanup() {
-    local file data project
+    local file data project image
     for file in "$ROOT"/stack/*.yml; do
         CARBURE_SERVER_DIR=. PLAYWRIGHT_VERSION=0 REPORT=. PUSH_DATA=. \
             docker compose -f "$file" down --volumes --remove-orphans >/dev/null 2>&1 || true
     done
-    # The relay takes its data folder (owner changed in its container): on Linux the user of
-    # the run can then no longer remove it; it gets it back through the image of the relay
-    if [[ -d "$WORK/push-data" ]] && ! rm -rf "$WORK/push-data" 2>/dev/null; then
-        docker run --rm --user 0 --entrypoint chown -v "$WORK/push-data:/data" "$PUSH_TEST_IMAGE" \
-            -R "$(id -u):$(id -g)" /data >/dev/null 2>&1 || true
+    # The containers write in .work/ as another user (the data of the relay, tests/e2e/.data
+    # of the clones of the server): on Linux the user of the run cannot remove those files.
+    # It gets them back through one of the images of the run (chown as root), before they
+    # are removed; Docker Desktop on macOS hides this.
+    if [[ -d "$WORK" ]] && [[ -n "$(find "$WORK" ! -user "$(id -u)" -print -quit 2>/dev/null)" ]]; then
+        for image in "$SERVER_TEST_IMAGE" "$RELEASE_TEST_IMAGE" "$PUSH_TEST_IMAGE"; do
+            docker image inspect "$image" >/dev/null 2>&1 || continue
+            docker run --rm --user 0 --entrypoint chown -v "$WORK:/work" "$image" \
+                -R "$(id -u):$(id -g)" /work >/dev/null 2>&1 && break
+        done
     fi
     docker image rm "$SERVER_TEST_IMAGE" "$RELEASE_TEST_IMAGE" "$PUSH_TEST_IMAGE" >/dev/null 2>&1 || true
     # Xcode builds the clone of the iOS app outside of it, in its DerivedData
