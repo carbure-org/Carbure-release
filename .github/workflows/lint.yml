@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# A new push on a pull request cancels its previous run; the runs on main all go to the end
+concurrency:
+  group: lint-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   lint:
     name: Lint
